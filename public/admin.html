@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2b4a">
+<title>後台管理 · 訪客登記系統</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  .page-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .page-h h1 { margin: 0; font-size: 22px; }
+  .page-h .sub { color: var(--muted); font-size: 13.5px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .filters input, .filters select { width: auto; min-width: 0; }
+  .filters input[type=text] { min-width: 200px; }
+
+  /* 詳情抽屜 */
+  .drawer-host {
+    position: fixed; inset: 0; z-index: 60; display: none;
+  }
+  .drawer-host.open { display: block; }
+  .drawer-scrim { position: absolute; inset: 0; background: rgba(9, 22, 38, .45); }
+  .drawer {
+    position: absolute; top: 0; right: 0; bottom: 0; width: min(520px, 100%);
+    background: #fff; overflow-y: auto; box-shadow: -12px 0 40px rgba(9,22,38,.15);
+    animation: slideIn .2s ease-out;
+  }
+  @keyframes slideIn { from { transform: translateX(20px); opacity: .6; } }
+  .drawer .dh {
+    position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--border);
+    padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; z-index: 2;
+  }
+  .drawer .db { padding: 18px; }
+  .dl { display: grid; grid-template-columns: 88px 1fr; gap: 9px 14px; font-size: 14px; }
+  .dl dt { color: var(--muted); font-size: 13px; font-weight: 600; }
+  .dl dd { margin: 0; font-weight: 550; word-break: break-word; }
+  .sec { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+  .sec h4 { font-size: 13px; color: #3b4d63; text-transform: none; letter-spacing: .01em; margin-bottom: 10px; }
+  .perm-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .perm-grid label { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; padding: 6px 8px; border-radius: 7px; }
+  .perm-grid label:hover { background: #f7fafd; }
+  .perm-grid input { margin-top: 3px; }
+  .timeline { font-size: 13px; }
+  .timeline div { padding: 6px 0; border-bottom: 1px dashed #eef2f7; display: flex; gap: 10px; }
+  .timeline .h { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 2px; }
+  .qr-panel { display: grid; grid-template-columns: 160px 1fr; gap: 14px; align-items: start; }
+  .qr-panel img { width: 160px; height: 160px; border: 1px solid var(--border); border-radius: 10px; }
+  .signin-qr { display: grid; place-items: center; gap: 10px; }
+  .signin-qr img { width: 240px; height: 240px; }
+  .role-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .role-card h3 { font-size: 15px; margin-bottom: 2px; }
+  .role-card .meta { font-size: 12.5px; color: var(--muted); }
+  .switch { position: relative; width: 40px; height: 22px; flex: 0 0 auto; }
+  .switch input { position: absolute; opacity: 0; }
+  .switch i { position: absolute; inset: 0; background: #ccd7e4; border-radius: 999px; transition: .15s; }
+  .switch i::after { content: ""; position: absolute; width: 16px; height: 16px; background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: .15s; }
+  .switch input:checked + i { background: var(--ok); }
+  .switch input:checked + i::after { transform: translateX(18px); }
+  .bar { height: 6px; background: #eef2f7; border-radius: 99px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--brand-2); border-radius: 99px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap">
+    <div class="brand"><div class="logo">▣</div><div>訪客登記系統<small id="schoolN">—</small></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="who">
+      <span class="role" id="whoRole">—</span>
+      <b id="whoName">—</b>
+      <a href="#" class="btn sm" style="background:rgba(255,255,255,.12);color:#fff;border-color:transparent" id="logout">登出</a>
+    </div>
+  </div>
+</div>
+
+<main class="wrap page" id="app"></main>
+<div class="drawer-host" id="drawerHost"><div class="drawer-scrim" data-close></div><aside class="drawer" id="drawer"></aside></div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  const { api, Auth, toast, esc, badge, typeText, todayStr, addDays, weekday, timeOnly, dateOnly } = SV;
+  const $ = (id) => document.getElementById(id);
+  if (!Auth.token) { location.href = '/login'; return; }
+  const me = Auth.staff;
+  $('whoName').textContent = me.name;
+  $('whoRole').textContent = me.role_name + ' · ' + (me.department || '');
+  $('logout').onclick = (e) => { e.preventDefault(); Auth.logout(); };
+  api('/api/public/info').then((i) => { $('schoolN').textContent = i.school_name; document.title = '後台管理 · ' + i.school_name; }).catch(() => {});
+
+  const NAV = [
+    { h: 'dashboard', t: '總覽', perm: 'visitor.view' },
+    { h: 'visits', t: '訪客登記', perm: 'visitor.view' },
+    { h: 'gate', t: '今日更亭', perm: 'visitor.view', href: '/gate' },
+    { h: 'parking', t: '停車安排', perm: 'parking.arrange' },
+    { h: 'visitors', t: '訪客檔案', perm: 'admin.staff' },
+    { h: 'staff', t: '員工管理', perm: 'admin.staff' },
+    { h: 'roles', t: '角色權限', perm: 'admin.role' },
+    { h: 'qr', t: '系統二維碼', perm: 'admin.settings' },
+    { h: 'settings', t: '系統設定', perm: 'admin.settings' },
+    { h: 'audit', t: '稽核日誌', perm: 'admin.audit' },
+    { h: 'password', t: '帳戶', perm: null, hide: true },
+  ];
+
+  function renderNav(active) {
+    $('nav').innerHTML = NAV.filter((n) => !n.hide && (!n.perm || Auth.can(n.perm)))
+      .map((n) => `<a href="${n.href || '#' + n.h}" class="${n.h === active ? 'active' : ''}">${n.t}</a>`).join('');
+  }
+
+  const routes = {};
+  let currentHash = '';
+
+  function go() {
+    const h = (location.hash || '#dashboard').slice(1);
+    currentHash = h;
+    let [name, arg] = h.split('/');
+    if (!routes[name]) name = 'dashboard';
+    if (!Auth.can('visitor.view')) name = 'password';
+    renderNav(name);
+    const el = $('app');
+    el.innerHTML = '<div class="empty">載入中…</div>';
+    Promise.resolve(routes[name](arg)).catch((e) => {
+      el.innerHTML = `<div class="alert danger">${esc(e.message)}</div>`;
+    });
+  }
+  window.addEventListener('hashchange', go);
+  const refresh = () => { const h = currentHash; currentHash = ''; location.hash = '#' + h; go(); };
+
+  /* ---------------- 共用元件 ---------------- */
+  function drawer(html) {
+    $('drawer').innerHTML = html;
+    $('drawerHost').classList.add('open');
+  }
+  function closeDrawer() { $('drawerHost').classList.remove('open'); }
+  $('drawerHost').addEventListener('click', (e) => { if (e.target.hasAttribute('data-close')) closeDrawer(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+  const pageH = (title, sub, actions = '') => `
+    <div class="page-h">
+      <div><h1>${title}</h1><div class="sub">${sub || ''}</div></div>
+      <div class="btn-row">${actions}</div>
+    </div>`;
+
+  const PLABEL = { none: '—', pending: '待安排', arranged: '已安排', rejected: '未能安排' };
+  const pcls = (s) => (s === 'arranged' ? 'ok' : s === 'rejected' ? 'danger' : s === 'pending' ? 'warn' : '');
+
+  /* ---------------- 總覽 ---------------- */
+  routes.dashboard = async () => {
+    const s = await api('/api/admin/stats');
+    const max = Math.max(1, ...s.trend.map((x) => x.c));
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = addDays(todayStr(), -i);
+      const f = s.trend.find((x) => x.d === d);
+      days.push({ d, c: f ? f.c : 0 });
+    }
+    $('app').innerHTML = `
+      ${pageH('總覽', `${todayStr()} ${weekday(todayStr())} · ${me.department || ''}`,
+        `<a class="btn" href="#visits">到訪紀錄</a><a class="btn primary" href="/gate" target="_blank">開啟更亭畫面</a>`)}
+      <div class="grid c4">
+        <div class="stat hl"><div class="k">今日登記</div><div class="v">${s.today_total}</div></div>
+        <div class="stat warn"><div class="k">待初步審核</div><div class="v">${s.today_pending}</div></div>
+        <div class="stat ok"><div class="k">現時場內</div><div class="v">${s.inside}</div></div>
+        <div class="stat"><div class="k">今日已離場</div><div class="v">${s.today_out}</div></div>
+      </div>
+
+      <div class="grid" style="grid-template-columns: 1.55fr 1fr; margin-top:14px" id="dash2">
+        <div class="card">
+          <div class="card-h"><h2 style="font-size:16px">近 7 日到訪量</h2><span class="hint">含已取消</span></div>
+          <div class="row" style="align-items:flex-end;gap:10px;height:150px">
+            ${days.map((x) => `
+              <div class="grow" style="text-align:center;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
+                <div style="font-size:12px;font-weight:700;color:var(--muted)">${x.c}</div>
+                <div style="background:linear-gradient(180deg,#37a0e8,#0f5aa8);border-radius:6px 6px 0 0;height:${Math.max(4, (x.c / max) * 100)}%"></div>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:4px">${x.d.slice(5)}</div>
+              </div>`).join('')}
+          </div>
+        </div>
+        <div class="card stack">
+          <div class="row between"><div><div class="k hint">泊車待安排</div>
+            <div style="font-size:26px;font-weight:800;color:var(--warn)">${s.parking_pending}</div></div>
+            <a class="btn sm" href="#parking">處理 →</a></div>
+          <div style="border-top:1px solid var(--border);padding-top:12px">
+            <div class="k hint">生效員工帳戶</div>
+            <div style="font-size:26px;font-weight:800">${s.staff_count}</div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:12px">
+            <div class="k hint">訪客類別（近 7 日）</div>
+            ${s.by_type.length ? s.by_type.map((x) => `
+              <div style="margin-top:8px">
+                <div class="row between" style="font-size:13px"><span>${esc(typeText(x.t))}</span><b>${x.c}</b></div>
+                <div class="bar"><span style="width:${Math.round((x.c / Math.max(...s.by_type.map(y => y.c))) * 100)}%"></span></div>
+              </div>`).join('') : '<div class="hint">暫無數據</div>'}
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-h"><h2 style="font-size:16px">待初步審核（今日及明日）</h2><a class="btn sm" href="#visits">全部 →</a></div>
+        <div id="pendingList"><div class="empty">載入中…</div></div>
+      </div>
+      <style>@media (max-width:900px){#dash2{grid-template-columns:1fr!important}}</style>`;
+
+    const pend = await api(`/api/visits?status=pending&from=${todayStr()}&to=${addDays(todayStr(), 1)}`);
+    $('pendingList').innerHTML = pend.length ? tableRows(pend, true) : '<div class="empty"><span class="big">☑</span>目前沒有待審核的登記</div>';
+    bindRows(pend);
+  };
+
+  function tableRows(rows, compact) {
+    return `<div class="table-wrap"><table class="t">
+      <thead><tr>
+        <th>登記編號</th><th>訪客</th><th>到訪日期</th><th>受訪者</th>
+        ${compact ? '' : '<th>泊車</th>'}<th>狀態</th><th></th>
+      </tr></thead><tbody>
+      ${rows.map((v) => `<tr>
+        <td class="mono">${esc(v.ref_no)}</td>
+        <td><b>${esc(v.visitor_name)}</b><div class="hint">${esc(v.visitor_org || typeText(v.visitor_type))}</div></td>
+        <td class="num">${esc(v.visit_date)}<div class="hint">${esc(v.expect_time || '')}</div></td>
+        <td>${esc(v.host_name || '—')}</td>
+        ${compact ? '' : `<td>${v.need_parking ? `<span class="pill ${pcls(v.parking_status)}">${PLABEL[v.parking_status]}</span><div class="hint mono">${esc(v.plate_no || '')}</div>` : '—'}</td>`}
+        <td>${badge(v.status)}${v.special_handling ? ' <span class="pill">★</span>' : ''}</td>
+        <td style="text-align:right"><button class="btn sm" data-open="${v.id}">詳情</button></td>
+      </tr>`).join('')}
+      </tbody></table></div>`;
+  }
+
+  function bindRows(rows) {
+    document.querySelectorAll('[data-open]').forEach((b) =>
+      b.addEventListener('click', () => openVisit(Number(b.dataset.open)))
+    );
+  }
+
+  /* ---------------- 到訪詳情 ---------------- */
+  async function openVisit(id) {
+    const v = await api('/api/visits/' + id);
+    const canApprove = Auth.can('visitor.approve');
+    const canGate = Auth.can('gate.scan');
+    const canPrint = Auth.can('label.print');
+    const canPark = Auth.can('parking.arrange');
+    const canSpecial = Auth.can('special.handle') || canApprove;
+    let qr = null;
+
+    drawer(`
+      <div class="dh">
+        <div><h3 style="margin:0">${esc(v.visitor_name)}</h3><div class="hint mono">${esc(v.ref_no)}</div></div>
+        <button class="btn sm" data-close>✕</button>
+      </div>
+      <div class="db">
+        <div class="row between" style="margin-bottom:12px">${badge(v.status)}<span class="hint">登記於 ${esc(v.created_at)}</span></div>
+
+        <dl class="dl">
+          <dt>訪客</dt><dd>${esc(v.visitor_name)} ${v.visitor_org ? '· ' + esc(v.visitor_org) : ''}</dd>
+          <dt>類別</dt><dd>${esc(typeText(v.visitor_type))}</dd>
+          <dt>電話</dt><dd class="mono">${esc(v.visitor_phone)}</dd>
+          <dt>到訪日期</dt><dd>${esc(v.visit_date)} ${weekday(v.visit_date)} ${esc(v.expect_time || '')}</dd>
+          <dt>受訪者</dt><dd>${esc(v.host_name || '—')}${v.host_dept ? ' · ' + esc(v.host_dept) : ''}</dd>
+          <dt>事由</dt><dd>${esc(v.purpose)}</dd>
+          <dt>同行人數</dt><dd>${v.party_size} 人</dd>
+          ${v.reject_reason ? `<dt>拒絕原因</dt><dd>${esc(v.reject_reason)}</dd>` : ''}
+        </dl>
+
+        ${v.need_parking ? `
+        <div class="sec">
+          <h4>泊車安排</h4>
+          <dl class="dl">
+            <dt>車牌</dt><dd class="mono" style="font-size:16px;font-weight:800">${esc(v.plate_no || '—')}</dd>
+            <dt>車輛</dt><dd>${esc(v.vehicle_type || '—')}</dd>
+            <dt>狀態</dt><dd><span class="pill ${pcls(v.parking_status)}">${PLABEL[v.parking_status]}</span></dd>
+            <dt>車位</dt><dd>${esc(v.parking_slot || '—')}</dd>
+            <dt>備註</dt><dd>${esc(v.parking_note || '—')}</dd>
+          </dl>
+          ${canPark ? `<div class="btn-row" style="margin-top:10px">
+            <button class="btn sm primary" id="pkArrange">安排車位</button>
+            <button class="btn sm danger" id="pkReject">未能安排</button>
+          </div>` : ''}
+        </div>` : ''}
+
+        ${v.special_handling || v.special_note ? `
+        <div class="sec">
+          <h4>★ 特別處理</h4>
+          <div class="alert warn" style="font-size:13.5px">
+            ${v.special_note ? esc(v.special_note) : '此訪客標記為需特別處理'}
+            ${v.special_staff_name ? `<br><b>指定跟進：</b>${esc(v.special_staff_name)}` : ''}
+          </div>
+        </div>` : ''}
+
+        ${v.status === 'approved' || v.status === 'checked_in' ? `
+        <div class="sec">
+          <h4>通行二維碼</h4>
+          <div id="qrPanel" class="qr-panel"><div class="hint">載入中…</div></div>
+        </div>` : ''}
+
+        ${v.gate_logs.length ? `
+        <div class="sec">
+          <h4>出入記錄</h4>
+          <div class="timeline">${v.gate_logs.map((g) => `
+            <div><span class="h">${esc(g.at.slice(5, 16))}</span>
+            <span>${g.dir === 'in' ? '入' : '出'} · ${g.result === 'ok' ? '✓' : '✕'} ${esc(g.message || '')}</span></div>`).join('')}</div>
+        </div>` : ''}
+
+        <div class="sec">
+          <h4>操作</h4>
+          <div class="btn-row">
+            ${v.status === 'pending' && canApprove ? `
+              <button class="btn primary" id="apBtn">✓ 核准並發出二維碼</button>
+              <button class="btn danger" id="rjBtn">拒絕</button>` : ''}
+            ${v.status === 'approved' && canGate ? `<button class="btn ok" id="inBtn">確認入場</button>` : ''}
+            ${v.status === 'checked_in' && canGate ? `<button class="btn" id="outBtn">辦理離場</button>` : ''}
+            ${v.status === 'checked_in' && canPrint ? `<button class="btn primary" onclick="window.open('/label/${v.id}?auto=1','_blank','width=520,height=760')">🖨 列印標籤</button>` : ''}
+            ${canSpecial ? `<button class="btn sm" id="spBtn">★ 特別處理</button>` : ''}
+            ${['pending', 'approved'].includes(v.status) && Auth.can('visitor.register') ? `<button class="btn sm danger" id="cxBtn">取消登記</button>` : ''}
+          </div>
+        </div>
+      </div>`);
+
+    if (v.status === 'approved' || v.status === 'checked_in') {
+      try {
+        qr = await api(`/api/visits/${v.id}/qr`);
+        $('qrPanel').innerHTML = `
+          <div><img src="${qr.dataUrl}" alt="QR"></div>
+          <div>
+            <div class="mono" style="font-weight:800;font-size:15px;color:var(--brand)">${esc(qr.code)}</div>
+            <div class="hint" style="margin-top:4px">有效至 ${esc(qr.expires || '')}</div>
+            <div class="hint" style="margin-top:8px">此二維碼由訪客在查詢頁取得，入場時於更亭出示。</div>
+            <button class="btn sm" style="margin-top:8px" onclick="window.open('/label/${v.id}?auto=1','_blank','width=520,height=760')">列印標籤</button>
+          </div>`;
+      } catch (e) { $('qrPanel').innerHTML = `<div class="alert danger">${esc(e.message)}</div>`; }
+    }
+
+    /* 動作 */
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+
+    on('apBtn', async () => {
+      try { await api(`/api/visits/${v.id}/approve`, { method: 'POST' }); toast('已核准，二維碼已產生', 'ok'); closeDrawer(); refresh(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    on('rjBtn', async () => {
+      const reason = prompt('拒絕原因（會顯示給訪客）：', '受訪教職員當日不在校');
+      if (reason === null) return;
+      try { await api(`/api/visits/${v.id}/reject`, { method: 'POST', body: { reason } }); toast('已拒絕', 'ok'); closeDrawer(); refresh(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    on('inBtn', async () => {
+      try { await api('/api/gate/checkin', { method: 'POST', body: { id: v.id, gate: '後台操作' } }); toast('已確認入場', 'ok'); closeDrawer(); refresh(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    on('outBtn', async () => {
+      try { await api('/api/gate/manual', { method: 'POST', body: { id: v.id, dir: 'out' } }); toast('已辦離場', 'ok'); closeDrawer(); refresh(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    on('cxBtn', async () => {
+      if (!confirm('確定取消此登記？')) return;
+      try { await api(`/api/visits/${v.id}/cancel`, { method: 'POST' }); toast('已取消', 'ok'); closeDrawer(); refresh(); }
+      catch (e) { toast(e.message, 'err'); }
+    });
+    on('pkArrange', () => parkingForm(v, 'arrange', () => { closeDrawer(); refresh(); }));
+    on('pkReject', async () => {
+      const note = prompt('原因（例如：當日車位已滿）', '當日車位已滿');
+      if (note === null) return;
+      await api(`/api/visits/${v.id}/parking`, { method: 'POST', body: { action: 'reject', note } });
+      toast('已記錄', 'ok'); closeDrawer(); refresh();
+    });
+    on('spBtn', () => specialForm(v, () => { closeDrawer(); refresh(); }));
+  }
+
+  function parkingForm(v, action, done) {
+    drawer(`
+      <div class="dh"><div><h3 style="margin:0">泊車安排</h3><div class="hint">${esc(v.visitor_name)} · ${esc(v.visit_date)}</div></div><button class="btn sm" data-close>✕</button></div>
+      <div class="db stack">
+        <div class="alert info" style="font-size:13.5px">車牌 <b class="mono">${esc(v.plate_no || '—')}</b> · ${esc(v.vehicle_type || '')}　受訪：${esc(v.host_name || '')}</div>
+        <label class="f"><span>車位編號</span><input type="text" id="pk_slot" placeholder="例如 P-03 / 有蓋車位 2" value="${esc(v.parking_slot || '')}"></label>
+        <div class="chips" id="pkQuick">${['P-01', 'P-02', 'P-03', '訪客位 A', '訪客位 B', '操場側'].map((s) => `<label class="chip"><input type="radio" name="qk" value="${s}"><span>${s}</span></label>`).join('')}</div>
+        <label class="f"><span>泊車指示／備註</span><textarea id="pk_note" placeholder="例如：由車道入口進入，泊於有蓋車位，離開前到更亭登記">${esc(v.parking_note || '')}</textarea></label>
+        <div class="btn-row"><button class="btn primary lg" id="pkSave">確認安排</button><button class="btn" data-close>取消</button></div>
+      </div>`);
+    document.querySelectorAll('input[name=qk]').forEach((r) =>
+      r.addEventListener('change', () => { $('pk_slot').value = r.value; })
+    );
+    $('pkSave').onclick = async () => {
+      await api(`/api/visits/${v.id}/parking`, {
+        method: 'POST',
+        body: { action, slot: $('pk_slot').value.trim(), note: $('pk_note').value.trim() },
+      });
+      toast('泊車已安排', 'ok');
+      done();
+    };
+  }
+
+  async function specialForm(v, done) {
+    const staff = await api('/api/admin/staff').catch(() => []);
+    drawer(`
+      <div class="dh"><div><h3 style="margin:0">★ 特別處理</h3><div class="hint">${esc(v.visitor_name)}</div></div><button class="btn sm" data-close>✕</button></div>
+      <div class="db stack">
+        <div class="alert warn" style="font-size:13.5px">標記後，更亭畫面會以顯眼提示顯示，指定員工需親自接待／跟進。</div>
+        <label class="f"><span>指定跟進員工</span>
+          <select id="sp_staff"><option value="">— 不指定 —</option>
+          ${staff.map((s) => `<option value="${s.id}" ${v.special_staff_id === s.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.role_name)}</option>`).join('')}
+          </select></label>
+        <label class="f"><span>特別指示</span><textarea id="sp_note" placeholder="例如：需直接帶到校長室；不得進入教學樓層；需專人陪同">${esc(v.special_note || '')}</textarea></label>
+        <label class="f row" style="gap:10px;align-items:center">
+          <input type="checkbox" id="sp_on" style="width:18px;height:18px" ${v.special_handling ? 'checked' : ''}>
+          <span style="margin:0">標記為需要特別處理</span>
+        </label>
+        <div class="btn-row"><button class="btn primary" id="spSave">儲存</button><button class="btn" data-close>取消</button></div>
+      </div>`);
+    $('spSave').onclick = async () => {
+      await api(`/api/visits/${v.id}/special`, {
+        method: 'POST',
+        body: { special: $('sp_on').checked, note: $('sp_note').value.trim(), staff_id: Number($('sp_staff').value) || null },
+      });
+      toast('已更新', 'ok');
+      done();
+    };
+  }
+
+  /* ---------------- 訪客登記列表 ---------------- */
+  routes.visits = async () => {
+    const t = todayStr();
+    $('app').innerHTML = `
+      ${pageH('訪客登記', '查閱、審核及處理所有到訪登記',
+        Auth.can('visitor.register') ? `<button class="btn primary" id="newVisit">+ 代客登記</button>` : '')}
+      <div class="card tight" style="margin-bottom:14px">
+        <div class="filters">
+          <input type="date" id="f_date" value="${t}">
+          <select id="f_status">
+            <option value="">全部狀態</option><option value="pending">待審核</option><option value="approved">已核准</option>
+            <option value="checked_in">已入場</option><option value="checked_out">已離場</option>
+            <option value="rejected">未接納</option><option value="cancelled">已取消</option>
+          </select>
+          <input type="text" id="f_q" placeholder="搜尋姓名／編號／車牌／電話">
+          <label class="row" style="gap:6px;font-size:13.5px"><input type="checkbox" id="f_anydate"> 不限日期</label>
+          <button class="btn primary" id="searchBtn">搜尋</button>
+        </div>
+      </div>
+      <div id="listBox"><div class="empty">載入中…</div></div>`;
+
+    async function load() {
+      const anyDate = $('f_anydate').checked;
+      const p = new URLSearchParams();
+      if (!anyDate && $('f_date').value) p.set('date', $('f_date').value);
+      if ($('f_status').value) p.set('status', $('f_status').value);
+      if ($('f_q').value.trim()) p.set('q', $('f_q').value.trim());
+      const rows = await api('/api/visits?' + p.toString());
+      $('listBox').innerHTML = rows.length
+        ? tableRows(rows)
+        : '<div class="card empty"><span class="big">▤</span>沒有符合條件的紀錄</div>';
+      bindRows(rows);
+    }
+    $('searchBtn').onclick = load;
+    $('f_q').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
+    $('f_status').onchange = load;
+    $('f_date').onchange = load;
+    $('f_anydate').onchange = load;
+    const nv = $('newVisit');
+    if (nv) nv.onclick = () => newVisitForm();
+    load();
+  };
+
+  async function newVisitForm() {
+    const info = await api('/api/public/info');
+    const hosts = await api('/api/public/hosts');
+    drawer(`
+      <div class="dh"><div><h3 style="margin:0">代客登記</h3><div class="hint">由接待處／校務處代訪客輸入</div></div><button class="btn sm" data-close>✕</button></div>
+      <div class="db stack">
+        <div class="grid c2">
+          <label class="f"><span>姓名 *</span><input type="text" id="n_name"></label>
+          <label class="f"><span>電話 *</span><input type="tel" id="n_phone"></label>
+          <label class="f"><span>機構</span><input type="text" id="n_org"></label>
+          <label class="f"><span>類別</span><select id="n_type">${info.visitor_types.map((t) => `<option value="${t.v}">${t.t}</option>`).join('')}</select></label>
+          <label class="f"><span>到訪日期 *</span><input type="date" id="n_date" value="${info.today}" min="${info.today}" max="${addDays(info.today, info.advance_days)}"></label>
+          <label class="f"><span>預計時間</span><input type="time" id="n_time" value="09:00"></label>
+        </div>
+        <label class="f"><span>受訪教職員 *</span><select id="n_host"><option value="">— 請選擇 —</option>${hosts.map((h) => `<option value="${h.id}">${esc(h.name)}${h.department ? ' · ' + esc(h.department) : ''}</option>`).join('')}</select></label>
+        <label class="f"><span>到訪事由 *</span><input type="text" id="n_purpose"></label>
+        <div class="row" style="gap:10px">
+          <label class="row" style="gap:8px"><input type="checkbox" id="n_vehicle" style="width:17px;height:17px"> 需要泊車</label>
+          <input type="text" id="n_plate" placeholder="車牌" class="mono" style="max-width:160px;display:none">
+        </div>
+        <div class="btn-row"><button class="btn primary" id="nSave">建立登記</button><button class="btn" data-close>取消</button></div>
+      </div>`);
+    $('n_vehicle').onchange = (e) => { $('n_plate').style.display = e.target.checked ? '' : 'none'; };
+    $('nSave').onclick = async () => {
+      try {
+        const r = await api('/api/visits', {
+          method: 'POST',
+          body: {
+            name: $('n_name').value, phone: $('n_phone').value, org: $('n_org').value,
+            visitor_type: $('n_type').value, visit_date: $('n_date').value, expect_time: $('n_time').value,
+            host_id: Number($('n_host').value), purpose: $('n_purpose').value,
+            vehicle: $('n_vehicle').checked ? 1 : 0, plate_no: $('n_plate').value,
+          },
+        });
+        toast('已建立 ' + r.ref, 'ok');
+        closeDrawer(); refresh();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+
+  /* ---------------- 停車安排 ---------------- */
+  routes.parking = async () => {
+    $('app').innerHTML = `
+      ${pageH('停車安排', '登記訪客泊車資料並分配車位')}
+      <div class="tabs" style="margin-bottom:14px" id="pkTabs">
+        <button data-s="pending" class="on">待安排</button>
+        <button data-s="arranged">已安排</button>
+        <button data-s="rejected">未能安排</button>
+        <button data-s="all">全部</button>
+      </div>
+      <div id="pkList"><div class="empty">載入中…</div></div>`;
+
+    async function load(s = 'pending') {
+      const rows = await api('/api/parking?status=' + s);
+      $('pkList').innerHTML = rows.length ? `<div class="grid c2">${rows.map((v) => `
+        <div class="card">
+          <div class="row between" style="margin-bottom:8px">
+            <div><div style="font-weight:800;font-size:16px">${esc(v.visitor_name)}</div>
+              <div class="hint">${esc(v.visit_date)} ${esc(v.expect_time || '')} · ${esc(v.visitor_org || '')}</div></div>
+            <span class="pill ${pcls(v.parking_status)}">${PLABEL[v.parking_status]}</span>
+          </div>
+          <div class="row" style="gap:10px;margin-bottom:8px">
+            <span class="mono" style="font-size:17px;font-weight:800;background:#f7f9fc;border:1px solid var(--border);border-radius:6px;padding:2px 9px">${esc(v.plate_no || '—')}</span>
+            <span class="hint">${esc(v.vehicle_type || '')}</span>
+          </div>
+          <div class="hint">受訪：${esc(v.host_name || '—')}　人數：${v.party_size}</div>
+          ${v.parking_slot ? `<div class="hint" style="margin-top:6px">車位：<b>${esc(v.parking_slot)}</b> ${esc(v.parking_note || '')}</div>` : ''}
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn sm primary" data-pk="${v.id}">安排車位</button>
+            <button class="btn sm" data-view="${v.id}">訪客詳情</button>
+          </div>
+        </div>`).join('')}</div>`
+        : '<div class="card empty"><span class="big">🅿</span>沒有泊車申請</div>';
+      document.querySelectorAll('[data-pk]').forEach((b) =>
+        b.onclick = () => { const v = rows.find((x) => x.id === Number(b.dataset.pk)); parkingForm(v, 'arrange', () => load(s)); }
+      );
+      document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => openVisit(Number(b.dataset.view)));
+    }
+    $('pkTabs').onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      $('pkTabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      load(b.dataset.s);
+    };
+    load();
+  };
+
+  /* ---------------- 訪客檔案 ---------------- */
+  routes.visitors = async () => {
+    $('app').innerHTML = `
+      ${pageH('訪客檔案', '已登記訪客的歷史名單，可設定黑名單')}
+      <div class="card tight" style="margin-bottom:14px"><div class="filters">
+        <input type="text" id="vq" placeholder="搜尋姓名／電話／機構"><button class="btn primary" id="vgo">搜尋</button>
+      </div></div>
+      <div id="vlist"><div class="empty">載入中…</div></div>`;
+    async function load() {
+      const rows = await api('/api/admin/visitors?q=' + encodeURIComponent($('vq').value.trim()));
+      $('vlist').innerHTML = rows.length ? `<div class="table-wrap"><table class="t">
+        <thead><tr><th>訪客</th><th>電話</th><th>機構</th><th>類別</th><th>到訪次數</th><th>狀態</th><th></th></tr></thead>
+        <tbody>${rows.map((v) => `<tr>
+          <td><b>${esc(v.name)}</b><div class="hint">${esc(v.id_no_masked || '')}</div></td>
+          <td class="mono">${esc(v.phone)}</td><td>${esc(v.org || '—')}</td>
+          <td>${esc(typeText(v.visitor_type))}</td>
+          <td class="num">${v.visit_count}</td>
+          <td>${v.status === 'blacklist' ? '<span class="pill danger">黑名單</span>' : '<span class="pill ok">正常</span>'}</td>
+          <td style="text-align:right">${Auth.can('visitor.blacklist') ? `<button class="btn sm ${v.status === 'blacklist' ? '' : 'danger'}" data-bl="${v.id}" data-to="${v.status === 'blacklist' ? 'active' : 'blacklist'}">${v.status === 'blacklist' ? '解除' : '加入黑名單'}</button>` : ''}</td>
+        </tr>`).join('')}</tbody></table></div>`
+        : '<div class="card empty">沒有紀錄</div>';
+      document.querySelectorAll('[data-bl]').forEach((b) => b.onclick = async () => {
+        const to = b.dataset.to;
+        if (to === 'blacklist' && !confirm('加入黑名單後，該訪客將無法再提交登記，確定？')) return;
+        await api('/api/admin/visitors/' + b.dataset.bl, { method: 'PATCH', body: { status: to } });
+        toast('已更新', 'ok'); load();
+      });
+    }
+    $('vgo').onclick = load;
+    $('vq').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
+    load();
+  };
+
+  /* ---------------- 員工管理 ---------------- */
+  routes.staff = async () => {
+    const [list, roleData] = await Promise.all([api('/api/admin/staff'), api('/api/admin/roles')]);
+    const roles = roleData.roles;
+    $('app').innerHTML = `
+      ${pageH('員工管理', '新增、修改員工帳戶及指派角色', '<button class="btn primary" id="addStaff">+ 新增員工</button>')}
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>員工</th><th>部門</th><th>登入帳號</th><th>角色</th><th>最後登入</th><th>狀態</th><th></th></tr></thead>
+        <tbody>${list.map((s) => `<tr>
+          <td><b>${esc(s.name)}</b><div class="hint mono">${esc(s.staff_no)}</div></td>
+          <td>${esc(s.department || '—')}</td>
+          <td class="mono">${esc(s.username)}</td>
+          <td><span class="pill">${esc(s.role_name)}</span></td>
+          <td class="num hint">${esc(s.last_login_at || '未曾登入')}</td>
+          <td>${s.status === 'active' ? '<span class="pill ok">生效</span>' : '<span class="pill danger">停用</span>'}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <button class="btn sm" data-ed="${s.id}">編輯</button>
+            <button class="btn sm ${s.status === 'active' ? 'danger' : ''}" data-tg="${s.id}" data-st="${s.status}">${s.status === 'active' ? '停用' : '啟用'}</button>
+          </td>
+        </tr>`).join('')}</tbody></table></div>`;
+
+    async function reload() { const h = currentHash; currentHash = ''; location.hash = '#' + h + '?'; go(); }
+
+    $('addStaff').onclick = () => staffForm(null, roles);
+    document.querySelectorAll('[data-ed]').forEach((b) =>
+      b.onclick = () => staffForm(list.find((x) => x.id === Number(b.dataset.ed)), roles)
+    );
+    document.querySelectorAll('[data-tg]').forEach((b) =>
+      b.onclick = async () => {
+        const to = b.dataset.st === 'active' ? 'disabled' : 'active';
+        if (b.dataset.st === 'active' && !confirm('停用後該員工即時無法登入，確定？')) return;
+        await api('/api/admin/staff/' + b.dataset.tg, { method: 'PUT', body: { status: to } });
+        toast('已更新', 'ok'); location.reload();
+      }
+    );
+  };
+
+  function staffForm(s, roles) {
+    const isNew = !s;
+    drawer(`
+      <div class="dh"><div><h3 style="margin:0">${isNew ? '新增員工' : '編輯員工'}</h3><div class="hint">${isNew ? '新帳戶預設密碼 Staff@123，首次登入須更改' : esc(s.name)}</div></div><button class="btn sm" data-close>✕</button></div>
+      <div class="db stack">
+        <div class="grid c2">
+          <label class="f"><span>姓名 *</span><input type="text" id="s_name" value="${esc(s?.name || '')}"></label>
+          <label class="f"><span>員工編號</span><input type="text" id="s_no" value="${esc(s?.staff_no || '')}" ${isNew ? '' : 'disabled'}></label>
+          <label class="f"><span>部門</span><input type="text" id="s_dept" value="${esc(s?.department || '')}"></label>
+          <label class="f"><span>電話</span><input type="tel" id="s_phone" value="${esc(s?.phone || '')}"></label>
+        </div>
+        <label class="f"><span>登入帳號 *</span><input type="text" id="s_user" value="${esc(s?.username || '')}" ${isNew ? '' : 'disabled'}></label>
+        <label class="f"><span>角色 *</span><select id="s_role">${roles.map((r) => `<option value="${r.id}" ${s && s.role_id === r.id ? 'selected' : ''}>${esc(r.name)}（${r.permissions.length} 項權限）</option>`).join('')}</select></label>
+        <label class="f"><span>${isNew ? '初始密碼（留空使用 Staff@123）' : '重設密碼（留空不變）'}</span><input type="password" id="s_pw" placeholder="最少 8 位"></label>
+        <div class="btn-row"><button class="btn primary" id="sSave">儲存</button><button class="btn" data-close>取消</button></div>
+      </div>`);
+    $('sSave').onclick = async () => {
+      const body = {
+        name: $('s_name').value.trim(), staff_no: $('s_no').value.trim(), department: $('s_dept').value.trim(),
+        phone: $('s_phone').value.trim(), username: $('s_user').value.trim(),
+        role_id: Number($('s_role').value), password: $('s_pw').value || undefined,
+      };
+      try {
+        if (isNew) {
+          if (!body.name || !body.username) return toast('請填寫姓名及帳號', 'err');
+          const r = await api('/api/admin/staff', { method: 'POST', body });
+          toast('已新增' + (r.temp_password ? '，初始密碼 ' + r.temp_password : ''), 'ok');
+        } else {
+          await api('/api/admin/staff/' + s.id, { method: 'PUT', body });
+          toast('已更新', 'ok');
+        }
+        location.reload();
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+
+  /* ---------------- 角色權限 ---------------- */
+  routes.roles = async () => {
+    const d = await api('/api/admin/roles');
+    $('app').innerHTML = `
+      ${pageH('角色與權限', '為不同職務設定可使用的功能。系統管理員不可修改。')}
+      <div class="grid c2">${d.roles.map((r) => `
+        <div class="role-card">
+          <div class="row between" style="margin-bottom:10px">
+            <div><h3>${esc(r.name)}</h3><div class="meta">${esc(r.code)} · 等級 ${r.level} · ${r.staff_count} 名員工</div></div>
+            ${r.code === 'admin' ? '<span class="pill danger">最高權限</span>' : `<button class="btn sm" data-save="${r.id}">儲存</button>`}
+          </div>
+          <div class="perm-grid" data-role="${r.id}">
+            ${d.permissions.map((p) => `<label><input type="checkbox" value="${p.key}" ${r.permissions.includes(p.key) || r.code === 'admin' ? 'checked' : ''} ${r.code === 'admin' ? 'disabled' : ''}><span>${p.label}<div class="hint mono" style="font-size:11px">${p.key}</div></span></label>`).join('')}
+          </div>
+        </div>`).join('')}</div>`;
+    document.querySelectorAll('[data-save]').forEach((b) => b.onclick = async () => {
+      const box = document.querySelector(`[data-role="${b.dataset.save}"]`);
+      const perms = [...box.querySelectorAll('input:checked')].map((i) => i.value);
+      await api('/api/admin/roles/' + b.dataset.save, { method: 'PUT', body: { permissions: perms } });
+      toast('權限已更新', 'ok');
+    });
+  };
+
+  /* ---------------- 系統二維碼 ---------------- */
+  routes.qr = async () => {
+    const base = location.origin;
+    const q = await api('/api/public/signin-qr?base=' + encodeURIComponent(base));
+    const info = await api('/api/public/info');
+    $('app').innerHTML = `
+      ${pageH('系統二維碼', '印製後張貼於校門、接待處或通告，訪客掃描即可進入登記頁')}
+      <div class="grid c2">
+        <div class="card signin-qr">
+          <img src="${q.dataUrl}" alt="登記二維碼">
+          <div style="text-align:center">
+            <div style="font-weight:800;font-size:16px">${esc(info.school_name)}</div>
+            <div class="hint">掃描二維碼登記到訪</div>
+            <div class="mono hint" style="margin-top:6px;word-break:break-all">${esc(q.url)}</div>
+          </div>
+          <button class="btn primary" onclick="window.print()">🖨 列印告示</button>
+        </div>
+        <div class="card stack">
+          <h3>使用說明</h3>
+          <ol style="padding-left:18px;margin:0;font-size:14px;line-height:1.9">
+            <li>把此二維碼印成 A4 告示，張貼於校門、更亭及接待處。</li>
+            <li>訪客以手機相機掃描 → 自動開啟訪客登記頁。</li>
+            <li>系統只允許登記<b>今日</b>或<b>下一天</b>的到訪（可在系統設定調整）。</li>
+            <li>提交後資料即時寫入學校本機資料庫，訪客不會看到其他紀錄。</li>
+          </ol>
+          <div class="alert info" style="font-size:13.5px">
+            <b>注意：</b>此二維碼內含本機網址 <span class="mono">${esc(base)}</span>。
+            若學校以內網 IP 或特定網域提供服務，請先在此網址下開啟本頁再列印，以確保二維碼指向正確位置。
+          </div>
+          <button class="btn" id="regen">重新產生</button>
+        </div>
+      </div>`;
+    $('regen').onclick = () => refresh();
+  };
+
+  /* ---------------- 系統設定 ---------------- */
+  routes.settings = async () => {
+    const s = await api('/api/admin/settings');
+    $('app').innerHTML = `
+      ${pageH('系統設定', '學校資訊、可登記日期範圍及二維碼有效期')}
+      <div class="grid c2">
+        <div class="card stack">
+          <h3>基本資料</h3>
+          <label class="f"><span>學校名稱（中文）</span><input type="text" id="st_school" value="${esc(s.school_name || '')}"></label>
+          <label class="f"><span>學校名稱（英文）</span><input type="text" id="st_school_en" value="${esc(s.school_name_en || '')}"></label>
+          <label class="f"><span>系統名稱</span><input type="text" id="st_sys" value="${esc(s.system_name || '')}"></label>
+          <label class="f"><span>校舍代碼</span><input type="text" id="st_code" value="${esc(s.site_code || '')}"></label>
+        </div>
+        <div class="card stack">
+          <h3>登記規則</h3>
+          <div class="row between" style="padding:8px 0">
+            <div><b style="font-size:14px">允許登記即日到訪</b><div class="hint">關閉後訪客只可預約下一天</div></div>
+            <label class="switch"><input type="checkbox" id="st_same" ${s.allow_same_day === '1' ? 'checked' : ''}><i></i></label>
+          </div>
+          <div class="row between" style="padding:8px 0;border-top:1px solid var(--border)">
+            <div><b style="font-size:14px">允許登記下一天到訪</b><div class="hint">關閉後只接受即日登記</div></div>
+            <label class="switch"><input type="checkbox" id="st_next" ${s.allow_next_day === '1' ? 'checked' : ''}><i></i></label>
+          </div>
+          <label class="f" style="margin-top:8px"><span>可提前登記日數</span><input type="number" id="st_adv" min="0" max="7" value="${esc(s.advance_days || 1)}"><div class="hint">1 = 只可登記今日及下一天</div></label>
+          <label class="f"><span>通行二維碼有效時數</span><input type="number" id="st_ttl" min="1" max="72" value="${esc(s.qr_ttl_hours || 12)}"></label>
+          <div class="btn-row"><button class="btn primary" id="stSave">儲存設定</button></div>
+          <div class="alert info" style="font-size:13px">
+            <b>資料庫位置</b><div class="mono" style="word-break:break-all;margin-top:4px">${esc(s.db_path)}</div>
+            所有資料存放於學校本機，請定期備份此檔案（連同 -wal / -shm）。
+          </div>
+        </div>
+      </div>`;
+    $('stSave').onclick = async () => {
+      await api('/api/admin/settings', {
+        method: 'PUT',
+        body: {
+          school_name: $('st_school').value, school_name_en: $('st_school_en').value,
+          system_name: $('st_sys').value, site_code: $('st_code').value,
+          allow_same_day: $('st_same').checked, allow_next_day: $('st_next').checked,
+          advance_days: Number($('st_adv').value), qr_ttl_hours: Number($('st_ttl').value),
+        },
+      });
+      toast('設定已儲存', 'ok');
+    };
+  };
+
+  /* ---------------- 稽核日誌 ---------------- */
+  routes.audit = async () => {
+    $('app').innerHTML = `
+      ${pageH('稽核日誌', '所有授權操作均會記錄，包括登入、審核、入場、離場及權限變更')}
+      <div class="card tight" style="margin-bottom:14px"><div class="filters">
+        <input type="text" id="aq" placeholder="搜尋員工／目標／內容"><button class="btn primary" id="ago">搜尋</button>
+      </div></div>
+      <div id="alist"><div class="empty">載入中…</div></div>`;
+    async function load() {
+      const rows = await api('/api/admin/audit?q=' + encodeURIComponent($('aq').value.trim()));
+      $('alist').innerHTML = rows.length ? `<div class="table-wrap"><table class="t">
+        <thead><tr><th>時間</th><th>員工</th><th>操作</th><th>目標</th><th>內容</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr>
+          <td class="num mono" style="white-space:nowrap">${esc(r.at)}</td>
+          <td>${esc(r.staff_name || '—')}</td>
+          <td><span class="pill">${esc(r.action)}</span></td>
+          <td class="mono">${esc(r.target || '')}</td>
+          <td class="hint" style="max-width:380px;word-break:break-all">${esc(r.detail || '')}</td>
+        </tr>`).join('')}</tbody></table></div>` : '<div class="card empty">沒有紀錄</div>';
+    }
+    $('ago').onclick = load;
+    $('aq').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(); });
+    load();
+  };
+
+  /* ---------------- 帳戶 ---------------- */
+  routes.password = async () => {
+    $('app').innerHTML = `
+      ${pageH('我的帳戶', `${esc(me.name)} · ${esc(me.role_name)} · ${esc(me.department || '')}`)}
+      <div class="grid c2">
+        <div class="card stack">
+          <h3>更改密碼</h3>
+          <label class="f"><span>現有密碼</span><input type="password" id="p0"></label>
+          <label class="f"><span>新密碼（最少 8 位）</span><input type="password" id="p1"></label>
+          <label class="f"><span>確認新密碼</span><input type="password" id="p2"></label>
+          <div class="btn-row"><button class="btn primary" id="pSave">更新密碼</button></div>
+        </div>
+        <div class="card stack">
+          <h3>我的權限</h3>
+          <div class="row" style="gap:6px">${(me.permissions || []).map((p) => `<span class="pill">${esc(p)}</span>`).join('') || '<span class="hint">無</span>'}</div>
+          <div class="alert info" style="font-size:13px;margin-top:10px">
+            如需新增權限，請聯絡系統管理員調整你的角色。
+          </div>
+        </div>
+      </div>`;
+    $('pSave').onclick = async () => {
+      if ($('p1').value !== $('p2').value) return toast('兩次新密碼不一致', 'err');
+      try {
+        await api('/api/auth/password', { method: 'POST', body: { old_password: $('p0').value, new_password: $('p1').value } });
+        toast('密碼已更新', 'ok');
+        $('p0').value = $('p1').value = $('p2').value = '';
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  };
+
+  go();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>訪客標籤</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px;
+    font-family: "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    color: #10233a; background: #eef2f7;
+  }
+  .toolbar {
+    display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap;
+  }
+  .toolbar button {
+    font: inherit; font-weight: 700; padding: 9px 15px; border-radius: 8px; cursor: pointer;
+    border: 1px solid #ccd7e4; background: #fff;
+  }
+  .toolbar button.primary { background: #0f5aa8; border-color: #0f5aa8; color: #fff; }
+  .toolbar select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #ccd7e4; }
+  .hint { font-size: 12px; color: #6b7d92; }
+
+  /* ===== 標籤主體：預設 62mm × 100mm 直式 ===== */
+  .label {
+    width: 62mm; height: 100mm;
+    background: #fff; color: #000;
+    border: 1px solid #10233a;
+    border-radius: 2mm;
+    padding: 3mm;
+    display: flex; flex-direction: column;
+    overflow: hidden; position: relative;
+    margin: 0 auto;
+  }
+  .label .top { display: flex; gap: 2mm; align-items: flex-start; }
+  .label .brand { flex: 1; min-width: 0; }
+  .label .school { font-size: 8.5pt; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
+  .label .sys { font-size: 6pt; color: #444; margin-top: .6mm; }
+  .label .qr { width: 18mm; height: 18mm; flex: 0 0 auto; }
+  .label .qr img { width: 100%; height: 100%; display: block; }
+  .label .typeband {
+    margin-top: 1.6mm; background: #10233a; color: #fff;
+    font-size: 7.6pt; font-weight: 800; text-align: center;
+    padding: .8mm 0; border-radius: .8mm; letter-spacing: .08em;
+  }
+  .label .name {
+    font-size: 14pt; font-weight: 900; line-height: 1.05; margin-top: 2mm;
+    letter-spacing: -.02em; word-break: break-word;
+  }
+  .label .org { font-size: 6.6pt; color: #333; margin-top: .5mm; }
+  .label .rows { margin-top: 1.6mm; font-size: 6.8pt; line-height: 1.45; }
+  .label .rows .r { display: flex; gap: 1.5mm; }
+  .label .rows .k { color: #666; flex: 0 0 10mm; }
+  .label .rows .v { font-weight: 700; flex: 1; min-width: 0; }
+  .label .purpose {
+    margin-top: 1.6mm; font-size: 6.8pt; line-height: 1.35; color: #222;
+    border-left: 1.4mm solid #10233a; padding-left: 1.4mm;
+  }
+  .label .purpose .ph { color: #777; font-size: 5.6pt; display: block; margin-bottom: .3mm; letter-spacing: .04em; }
+  .label .notice {
+    margin-top: 1.6mm; background: #f2f4f7; border: .25mm solid #ccc; border-radius: .8mm;
+    padding: 1mm 1.4mm; font-size: 6pt; line-height: 1.35; color: #333;
+  }
+  .label .notice b { font-size: 6.6pt; }
+  .label .special {
+    margin-top: 1.2mm; background: #fff4d6; border: .4mm solid #c99a1e; border-radius: .8mm;
+    padding: 1mm 1.4mm; font-size: 6.4pt; font-weight: 700; color: #6b4a00; line-height: 1.3;
+  }
+  .label .datebox {
+    margin-top: 1.8mm; border-top: 1px dashed #999; padding-top: 1.2mm;
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 2mm;
+  }
+  .label .datebox .d { font-size: 7.2pt; font-weight: 800; }
+  .label .datebox .in { font-size: 5.8pt; color: #555; text-align: right; line-height: 1.3; }
+  .label .code { font-size: 5.2pt; font-family: monospace; color: #777; margin-top: .8mm; }
+  .label .parktag {
+    margin-top: 1.6mm; border: 1.2px solid #000; border-radius: 1mm;
+    padding: .8mm 1.4mm; font-size: 7pt; font-weight: 800;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .label .parktag .plate {
+    font-family: ui-monospace, Consolas, monospace; font-size: 9pt; letter-spacing: .06em;
+  }
+
+  @page { size: 62mm 100mm; margin: 0; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .toolbar, .hint { display: none !important; }
+    .label {
+      border: 0; border-radius: 0; margin: 0;
+      width: 62mm; height: 100mm;
+      page-break-after: always;
+    }
+    .label:last-child { page-break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar no-print">
+  <button class="primary" id="printBtn">🖨 列印</button>
+  <select id="size">
+    <option value="62x100">62 × 100 mm（直式）</option>
+    <option value="40x60">40 × 60 mm（小標籤）</option>
+    <option value="89x36">89 × 36 mm（貼紙橫式）</option>
+  </select>
+  <span class="hint" id="tip">如標籤機未自動選紙，請於列印對話框設定紙張大小及邊界為「無」。</span>
+  <button id="closeBtn" class="no-print">關閉</button>
+</div>
+
+<div id="host"><div class="hint">載入中…</div></div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  const { api, Auth, toast, esc, typeText, timeOnly } = SV;
+  const id = location.pathname.split('/').pop();
+  const $ = (s) => document.querySelector(s);
+  if (!Auth.token) { document.getElementById('host').innerHTML = '<div class="hint">請先登入：<a href="/login">員工登入</a></div>'; return; }
+  if (!Auth.can('label.print')) { document.getElementById('host').innerHTML = '<div class="hint">你的帳戶沒有標籤打印權限。</div>'; return; }
+
+  let label = null;
+
+  async function boot() {
+    label = await api(`/api/visits/${id}/label`);
+    const qr = await api(`/api/visits/${id}/qr`);
+    render(qr.labelUrl);
+    $('#printBtn').onclick = async () => {
+      await api(`/api/visits/${id}/label/printed`, { method: 'POST' });
+      window.print();
+    };
+    $('#closeBtn').onclick = () => window.close();
+    $('#size').onchange = () => applySize($('#size').value);
+    if (new URLSearchParams(location.search).get('auto') === '1') {
+      if (new URLSearchParams(location.search).get('noprint') !== '1') setTimeout(() => { window.print(); }, 600);
+    }
+  }
+
+  function applySize(v) {
+    const el = $('.label'); if (!el) return;
+    if (v === '40x60') { el.style.width = '40mm'; el.style.height = '60mm'; el.style.fontSize = '90%'; }
+    else if (v === '89x36') { el.style.width = '89mm'; el.style.height = '36mm'; el.style.fontSize = '80%'; }
+    else { el.style.width = '62mm'; el.style.height = '100mm'; el.style.fontSize = ''; }
+  }
+
+  function render(qrUrl) {
+    const L = label;
+    const park = L.parking_slot || (L.plate_no ? '待安排' : null);
+    document.getElementById('host').innerHTML = `
+      <div class="label">
+        <div class="top">
+          <div class="brand">
+            <div class="school">${esc(L.school)}</div>
+            <div class="sys">${esc(L.school_en || '')} · VISITOR</div>
+          </div>
+          <div class="qr"><img src="${qrUrl}" alt="QR"></div>
+        </div>
+        <div class="typeband">訪客證 VISITOR</div>
+        <div class="name">${esc(L.name)}</div>
+        <div class="org">${esc(L.org || typeText(L.type))}</div>
+
+        <div class="rows">
+          <div class="r"><span class="k">受訪</span><span class="v">${esc(L.host || '—')}</span></div>
+          <div class="r"><span class="k">部門</span><span class="v">${esc(L.host_dept || '—')}</span></div>
+          <div class="r"><span class="k">人數</span><span class="v">${L.party_size} 人</span></div>
+        </div>
+
+        ${L.purpose ? `<div class="purpose"><span class="ph">到訪事由</span>${esc(L.purpose)}</div>` : ''}
+
+        ${L.plate_no ? `<div class="parktag"><span>泊車</span><span class="plate">${esc(L.plate_no)}</span><span>${esc(park)}</span></div>` : ''}
+
+        ${L.special_note ? `<div class="special">★ 特別安排：${esc(L.special_note)}</div>` : ''}
+
+        <div class="notice">
+          <b>訪客須知</b>：此證只限本人當日使用。請全程配戴，並於離開校園時將此標籤交回更亭職員掃描辦理離場。
+        </div>
+
+        <div class="datebox">
+          <div class="d">${esc(L.visit_date)}</div>
+          <div class="in">入場 ${esc(timeOnly(L.checked_in_at))}<br>離場請交更亭</div>
+        </div>
+        <div class="code">${esc(L.ref_no)} · ${esc(L.code || '')}</div>
+      </div>
+      <p class="hint no-print" style="text-align:center;max-width:62mm;margin:12px auto 0">
+        編號 ${esc(L.ref_no)} ｜ 已列印 ${L.print_count} 次<br>
+        離場時請更亭員工掃描標籤右上角二維碼。
+      </p>`;
+    applySize($('#size').value);
+  }
+
+  boot().catch((e) => { document.getElementById('host').innerHTML = `<div class="hint">${esc(e.message)}</div>`; });
+})();
+</script>
+</body>
+</html>

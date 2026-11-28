@@ -1,0 +1,25 @@
+# 依賴
+node_modules/
+
+# 資料庫（含個資，絕不提交）
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 設定與密鑰
+.env
+key.pem
+cert.pem
+
+# 執行產物
+shots/
+*.log
+
+# 本機工具資料
+.workbuddy-ai/
+bin/
+
+# 系統檔
+.DS_Store
+Thumbs.db

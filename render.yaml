@@ -1,0 +1,44 @@
+# ── Render Blueprint ─────────────────────────────────────────────
+# 免費方案，含 1GB 持久磁碟（SQLite 資料不會因重啟而消失）
+#
+# 使用方式：
+#   1. 把此專案推到 GitHub（建議 Private repo）
+#   2. 到 https://dashboard.render.com/blueprints → New Blueprint Instance
+#   3. 選擇該 repo，Render 會自動讀取此檔案
+#   4. 部署完成後得到 https://school-visitor-xxxx.onrender.com
+#
+# 部署後立刻做：
+#   • 登入 /admin 更改管理員密碼（預設 Admin@123）
+#   • 停用示範帳戶 approver1 / gate1 / parking1 / teacher1
+#   • 「系統設定」填寫真實學校名稱
+services:
+  - type: web
+    name: school-visitor
+    runtime: node
+    region: singapore          # 新加坡節點，離香港最近
+    plan: free
+    branch: main
+    buildCommand: npm ci --omit=dev || npm install --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /api/public/info
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22.22.2"
+      - key: DB_PATH
+        value: /var/data/school-visitor.db
+      - key: JWT_SECRET
+        generateValue: true     # Render 自動產生強密鑰
+      - key: TZ
+        value: Asia/Hong_Kong   # 影響「今日 / 明日」判斷，必須設對
+      - key: ADVANCE_DAYS
+        value: "1"
+      # ↓ 首次部署時可填真實校名；之後在後台改亦可
+      # - key: SCHOOL_NAME
+      #   value: 你的學校名稱
+    disk:
+      name: visitor-data
+      mountPath: /var/data
+      sizeGB: 1

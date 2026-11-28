@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2b4a">
+<title>更亭核對 · 訪客登記系統</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  .gate-wrap { max-width: 1080px; margin: 0 auto; padding: 14px; }
+  .scan-big { font-size: 17px; font-weight: 800; }
+  .verdict {
+    border-radius: 14px; padding: 18px; display: flex; gap: 16px; align-items: flex-start;
+    border: 2px solid; text-align: left;
+  }
+  .verdict.go { background: var(--ok-soft); border-color: #7fceac; color: #0a5b42; }
+  .verdict.stop { background: var(--danger-soft); border-color: #eaa9a4; color: #8c1d17; }
+  .verdict.wait { background: var(--warn-soft); border-color: #eed49a; color: #7d5300; }
+  .verdict .ico { font-size: 40px; line-height: 1; }
+  .verdict h2 { margin: 0 0 3px; font-size: 20px; }
+  .verdict p { margin: 0; font-size: 14px; }
+  .visitor-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .visitor-name { font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px 18px; margin-top: 12px; }
+  .facts div { font-size: 14px; }
+  .facts .k { font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: .02em; display: block; }
+  .facts .v { font-weight: 650; }
+  .flagbox { margin-top: 12px; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .plate-big { font-family: ui-monospace, Consolas, monospace; font-size: 24px; font-weight: 800; letter-spacing: .08em; background:#fff; border:2px solid #10233a; border-radius:6px; padding:2px 10px; display:inline-block; }
+  .mode-tabs { display:flex; gap:6px; }
+  .mode-tabs button.on { background:#0d2b4a; color:#fff; border-color:#0d2b4a; }
+  .kiosk-list { display: grid; gap: 8px; max-height: 46vh; overflow: auto; }
+  .krow {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 10px; background: #fff; cursor: pointer; text-align: left; font: inherit; width: 100%;
+  }
+  .krow:hover { border-color: var(--brand-2); background: #f7fbff; }
+  .krow .t { font-weight: 700; }
+  @media (max-width: 700px) { .facts { grid-template-columns: 1fr; } .visitor-name { font-size: 25px; } }
+  @media (max-width: 900px) {
+    #mainGrid { grid-template-columns: 1fr !important; }
+    .scanner { aspect-ratio: 16/10; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap" style="max-width:1080px">
+    <div class="brand"><div class="logo">▣</div><div>更亭核對<small id="schoolN">—</small></div></div>
+    <div class="nav" style="flex:0"></div>
+    <div class="who"><span id="whoName">—</span><a href="#" class="btn sm" style="background:rgba(255,255,255,.12);color:#fff;border-color:transparent" id="logout">登出</a></div>
+  </div>
+</div>
+
+<div class="gate-wrap stack">
+
+  <div class="card tight no-print">
+    <div class="row between">
+      <div class="mode-tabs">
+        <button class="btn sm on" data-mode="in" id="tabIn">入場核對</button>
+        <button class="btn sm" data-mode="out" id="tabOut">離場核對</button>
+      </div>
+      <div class="row" style="gap:8px">
+        <span class="pill" id="statPill">—</span>
+        <button class="btn sm primary" id="startCam">啟動相機</button>
+        <button class="btn sm" id="stopCam" style="display:none">停止</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:14px" id="mainGrid">
+    <!-- 左：掃描 -->
+    <div class="stack">
+      <div id="scannerHost"></div>
+      <div class="card tight">
+        <label class="f" style="margin:0">
+          <span>或輸入二維碼內容／登記編號（掃碼槍亦可直接掃入）</span>
+          <div class="row" style="gap:8px;flex-wrap:nowrap">
+            <input type="text" id="manualCode" class="grow mono" placeholder="掃碼槍掃描或輸入登記編號 V2026…" autocomplete="off">
+            <button class="btn primary" id="manualGo">核對</button>
+          </div>
+        </label>
+        <div class="hint" style="margin-top:8px">提示：按下相機後，把訪客手機上的二維碼置於框內。</div>
+      </div>
+      <div class="card tight no-print">
+        <div class="card-h" style="margin-bottom:8px">
+          <h3 style="font-size:14px" id="listTitle">今日待入場</h3>
+          <span class="hint" id="listCount"></span>
+        </div>
+        <div class="kiosk-list" id="kioskList"></div>
+      </div>
+    </div>
+
+    <!-- 右：結果 -->
+    <div id="resultHost">
+      <div class="card" style="min-height:320px;display:grid;place-items:center;text-align:center">
+        <div>
+          <div style="font-size:44px;opacity:.25">▣</div>
+          <h3 style="margin-top:8px">等候掃描</h3>
+          <p class="hint" style="max-width:280px;margin:0 auto">掃描訪客二維碼後，這裡會顯示核對結果、訪客資料及可執行操作。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="/js/jsqr.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  const { api, Auth, toast, esc, Scanner, badge, typeText, timeOnly } = SV;
+  const $ = (id) => document.getElementById(id);
+  if (!Auth.token) { location.href = '/login'; return; }
+  const me = Auth.staff;
+  $('whoName').textContent = me.name + ' · ' + me.role_name;
+  $('logout').onclick = (e) => { e.preventDefault(); Auth.logout(); };
+
+  let mode = 'in';               // in | out
+  let current = null;            // 目前核對中的 visit
+  let todayData = null;
+
+  api('/api/public/info').then((i) => { $('schoolN').textContent = i.school_name; }).catch(() => {});
+
+  /* ---------------- 掃描器 ---------------- */
+  const scanner = new Scanner('#scannerHost', onCode);
+  $('startCam').onclick = async () => {
+    try {
+      await scanner.start();
+      $('startCam').style.display = 'none';
+      $('stopCam').style.display = '';
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  $('stopCam').onclick = () => {
+    scanner.stop();
+    $('startCam').style.display = '';
+    $('stopCam').style.display = 'none';
+  };
+
+  $('manualGo').onclick = () => {
+    const v = $('manualCode').value.trim();
+    if (v) onCode(v);
+  };
+  $('manualCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('manualGo').click(); }
+  });
+
+  document.querySelectorAll('[data-mode]').forEach((b) =>
+    b.addEventListener('click', () => {
+      mode = b.dataset.mode;
+      document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === mode));
+      $('listTitle').textContent = mode === 'in' ? '今日待入場' : '場內訪客（可辦離場）';
+      renderList();
+    })
+  );
+
+  async function onCode(code) {
+    $('manualCode').value = '';
+    try {
+      const r = mode === 'in'
+        ? await api('/api/gate/verify', { method: 'POST', body: { payload: code } })
+        : await api('/api/gate/checkout', { method: 'POST', body: { payload: code } });
+      if (mode === 'out') {
+        if (r.ok) {
+          toast('已完成離場', 'ok');
+          renderOutDone(r.visit);
+          loadToday();
+        } else {
+          if (r.visit) renderStop(r.result, r.message, r.visit);
+          else renderInvalid(r.message);
+          if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+        }
+        return;
+      }
+      // 入場
+      if (r.ok) renderValid(r.visit);
+      else if (r.visit) renderStop(r.result, r.message, r.visit);
+      else renderInvalid(r.message);
+      if (!r.ok && navigator.vibrate) navigator.vibrate([80, 60, 80]);
+      if (r.ok && navigator.vibrate) navigator.vibrate(120);
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  /* ---------------- 結果畫面 ---------------- */
+  function renderInvalid(msg) {
+    $('resultHost').innerHTML = `
+      <div class="verdict stop">
+        <div class="ico">✕</div>
+        <div><h2>二維碼無效</h2><p>${esc(msg)}<br>請確認訪客出示的是本系統發出的通行二維碼，或到「今日名單」手動查找。</p></div>
+      </div>`;
+  }
+
+  function renderStop(kind, msg, v) {
+    const titles = {
+      pending: '尚未核准', rejected: '未獲接納', already_in: '已入場', already_out: '已離場',
+      expired: '二維碼已過期', wrong_date: '日期不符', parking_rejected: '泊車未安排',
+      not_in: '尚未入場', invalid: '二維碼無效', already_out_again: '已離場',
+    };
+    $('resultHost').innerHTML = `
+      <div class="verdict stop" style="margin-bottom:12px">
+        <div class="ico">✕</div>
+        <div><h2>${esc(titles[kind] || '不可放行')}</h2><p>${esc(msg)}</p></div>
+      </div>
+      ${cardFor(v, false)}`;
+  }
+
+  function renderValid(v) {
+    $('resultHost').innerHTML = `
+      <div class="verdict go" style="margin-bottom:12px">
+        <div class="ico">✓</div>
+        <div><h2>二維碼有效 · 可放行</h2><p>請核對下方訪客資料，確認無誤後按「確認入場」，系統會提示列印訪客標籤。</p></div>
+      </div>
+      ${cardFor(v, true, 'in')}`;
+    const plate = $('chk_plate');
+    if (plate) plate.focus();
+  }
+
+  function renderOutDone(v) {
+    $('resultHost').innerHTML = `
+      <div class="verdict go" style="margin-bottom:12px">
+        <div class="ico">✓</div>
+        <div><h2>已確認離場</h2><p>${esc(v.visitor_name)} 已於 ${esc(timeOnly(v.checked_out_at))} 離開校園，系統已記錄。</p></div>
+      </div>
+      ${cardFor(v, false)}`;
+  }
+
+  function cardFor(v, canAct, act) {
+    const flags = [];
+    if (v.special_handling) flags.push(`<div class="flagbox" style="background:var(--warn-soft);color:var(--warn)"><b>★ 特別處理</b> — ${esc(v.special_note || '此訪客需由指定教職員接待')}${v.special_staff_name ? '（' + esc(v.special_staff_name) + '）' : ''}</div>`);
+    if (v.need_parking) {
+      const map = { arranged: ['ok', '泊車已安排'], pending: ['warn', '泊車待安排'], rejected: ['danger', '泊車未獲安排'] };
+      const [tone, txt] = map[v.parking_status] || ['warn', '泊車資訊'];
+      flags.push(`<div class="flagbox" style="background:var(--${tone === 'ok' ? 'ok' : tone === 'danger' ? 'danger' : 'warn'}-soft)">
+        <b>🅿 ${txt}</b> ${v.parking_slot ? '— 車位 ' + esc(v.parking_slot) : ''} ${v.parking_note ? '<br>' + esc(v.parking_note) : ''}
+        <div style="margin-top:6px"><span class="plate-big">${esc(v.plate_no || '—')}</span></div>
+      </div>`);
+    }
+
+    return `
+    <div class="card">
+      <div class="visitor-head">
+        <div>
+          <div class="visitor-name">${esc(v.visitor_name)}</div>
+          <div class="hint">${esc(v.visitor_org || '個人訪客')} · ${esc(typeText(v.visitor_type))}</div>
+        </div>
+        ${badge(v.status)}
+      </div>
+      <div class="facts">
+        <div><span class="k">登記編號</span><span class="v mono">${esc(v.ref_no)}</span></div>
+        <div><span class="k">到訪日期</span><span class="v">${esc(v.visit_date)}${v.expect_time ? ' · ' + esc(v.expect_time) : ''}</span></div>
+        <div><span class="k">受訪教職員</span><span class="v">${esc(v.host_name || '—')}${v.host_dept ? '（' + esc(v.host_dept) + '）' : ''}</span></div>
+        <div><span class="k">同行人數</span><span class="v">${v.party_size} 人</span></div>
+        <div style="grid-column:1/-1"><span class="k">到訪事由</span><span class="v">${esc(v.purpose)}</span></div>
+        ${v.checked_in_at ? `<div><span class="k">入場時間</span><span class="v">${esc(v.checked_in_at)}</span></div>` : ''}
+        ${v.checked_out_at ? `<div><span class="k">離場時間</span><span class="v">${esc(v.checked_out_at)}</span></div>` : ''}
+        <div><span class="k">聯絡電話</span><span class="v mono">${esc(v.visitor_phone)}</span></div>
+      </div>
+      ${flags.join('')}
+      ${canAct ? `
+      <div style="margin-top:16px" class="stack">
+        <label class="f" style="margin:0"><span>更亭位置（記錄用）</span>
+          <select id="chk_gate">
+            <option>正門更亭</option><option>後門更亭</option><option>車道入口</option><option>側門</option>
+          </select>
+        </label>
+        <div class="btn-row">
+          <button class="btn ok lg grow tap" id="doIn">✓ 確認入場</button>
+          <button class="btn lg" id="doCancel">取消</button>
+        </div>
+      </div>` : ''}
+    </div>`;
+  }
+
+  document.addEventListener('click', async (e) => {
+    if (e.target.id === 'doIn') {
+      const id = e.target.dataset.id || (current && current.id);
+      if (!id) return;
+      e.target.disabled = true;
+      try {
+        const r = await api('/api/gate/checkin', { method: 'POST', body: { id: Number(id), gate: $('chk_gate').value } });
+        toast('已確認入場', 'ok');
+        renderInDone(r.visit);
+        loadToday();
+      } catch (err) { toast(err.message, 'err'); e.target.disabled = false; }
+    }
+    if (e.target.id === 'doCancel') renderIdle();
+  });
+
+  function renderInDone(v) {
+    $('resultHost').innerHTML = `
+      <div class="verdict go" style="margin-bottom:12px">
+        <div class="ico">✓</div>
+        <div><h2>已入場</h2><p>${esc(v.visitor_name)} 於 ${esc(timeOnly(v.checked_in_at))} 進入校園。</p></div>
+      </div>
+      <div class="card">
+        <h3>下一步：列印訪客標籤</h3>
+        <p class="hint">標籤右上角為入場／離場共用二維碼，請貼於訪客胸前。訪客離校時以此標籤掃描辦理離場。</p>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn primary lg grow tap" onclick="window.open('/label/${v.id}?auto=1','_blank','width=520,height=760')">🖨 列印訪客標籤</button>
+          <button class="btn lg" onclick="document.getElementById('doOutNow').style.display=''">跳過</button>
+        </div>
+        <div style="display:none;margin-top:10px" id="doOutNow">
+          <button class="btn block" onclick="renderIdle()">完成，返回等候</button>
+        </div>
+      </div>`;
+  }
+
+  window.renderIdle = function () {
+    current = null;
+    $('resultHost').innerHTML = `
+      <div class="card" style="min-height:320px;display:grid;place-items:center;text-align:center">
+        <div>
+          <div style="font-size:44px;opacity:.25">▣</div>
+          <h3 style="margin-top:8px">等候掃描</h3>
+          <p class="hint" style="max-width:280px;margin:0 auto">掃描訪客二維碼後，這裡會顯示核對結果、訪客資料及可執行操作。</p>
+        </div>
+      </div>`;
+  };
+
+  // 讓 renderValid 記住 current
+  const _origValid = renderValid;
+  renderValid = function (v) { current = v; _origValid(v); const b = document.getElementById('doIn'); if (b) b.dataset.id = v.id; };
+
+  /* ---------------- 今日名單 ---------------- */
+  async function loadToday() {
+    try {
+      todayData = await api('/api/gate/today');
+      $('statPill').textContent = `場內 ${todayData.inside.length} 人 · 待入場 ${todayData.approved.length} · 待審 ${todayData.pending}`;
+      renderList();
+    } catch (e) { /* ignore */ }
+  }
+
+  function renderList() {
+    if (!todayData) return;
+    const list = mode === 'in' ? todayData.approved : todayData.inside;
+    $('listCount').textContent = list.length + ' 筆';
+    if (!list.length) {
+      $('kioskList').innerHTML = `<div class="empty"><span class="big">☑</span>${mode === 'in' ? '暫無待入場訪客' : '校內暫無訪客'}</div>`;
+      return;
+    }
+    $('kioskList').innerHTML = list.map((v) => `
+      <button class="krow" data-id="${v.id}">
+        <div style="width:44px;text-align:center">
+          <div class="mono" style="font-weight:800;color:var(--brand);font-size:15px">${esc((v.expect_time || '--:--'))}</div>
+        </div>
+        <div class="grow">
+          <div class="t">${esc(v.visitor_name)} ${v.need_parking ? '<span class="pill warn">車</span>' : ''} ${v.special_handling ? '<span class="pill">★</span>' : ''}</div>
+          <div class="hint">${esc(v.visitor_org || typeText(v.visitor_type))} · 訪 ${esc(v.host_name || '—')}</div>
+        </div>
+        ${badge(v.status)}
+      </button>`).join('');
+    $('kioskList').querySelectorAll('.krow').forEach((b) =>
+      b.addEventListener('click', () => {
+        const v = list.find((x) => x.id === Number(b.dataset.id));
+        if (!v) return;
+        if (mode === 'in') { current = v; renderValid(v); const x = document.getElementById('doIn'); if (x) x.dataset.id = v.id; }
+        else { renderOutConfirm(v); }
+      })
+    );
+  }
+
+  function renderOutConfirm(v) {
+    $('resultHost').innerHTML = `
+      <div class="verdict wait" style="margin-bottom:12px">
+        <div class="ico">↩</div>
+        <div><h2>辦理離場</h2><p>請確認 ${esc(v.visitor_name)} 已交回訪客標籤，然後按「確認離場」。建議同時掃描標籤二維碼以避免錯誤。</p></div>
+      </div>
+      ${cardFor(v, false)}
+      <div class="card" style="margin-top:12px"><button class="btn ok block lg tap" id="outNow" data-id="${v.id}">✓ 確認離場</button></div>`;
+  }
+
+  document.addEventListener('click', async (e) => {
+    if (e.target.id === 'outNow') {
+      e.target.disabled = true;
+      try {
+        await api('/api/gate/manual', { method: 'POST', body: { id: Number(e.target.dataset.id), dir: 'out' } });
+        toast('已完成離場', 'ok');
+        renderIdle();
+        loadToday();
+      } catch (err) { toast(err.message, 'err'); e.target.disabled = false; }
+    }
+  });
+
+  loadToday();
+  setInterval(() => { if (!document.hidden) loadToday(); }, 20000);
+})();
+</script>
+</body>
+</html>

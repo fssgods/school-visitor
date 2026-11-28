@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>訪客登記系統</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  .hero { padding: 46px 0 30px; text-align: center; }
+  .hero h1 { font-size: 30px; margin-bottom: 8px; }
+  .hero p { color: var(--muted); max-width: 620px; margin: 0 auto 22px; font-size: 15px; }
+  .entry { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; max-width: 940px; margin: 0 auto; }
+  .entry a {
+    display: block; background: #fff; border: 1px solid var(--border); border-radius: 14px;
+    padding: 22px 20px; text-align: left; color: var(--text); transition: .16s; box-shadow: var(--shadow);
+  }
+  .entry a:hover { transform: translateY(-2px); border-color: var(--brand-2); box-shadow: 0 12px 30px rgba(15,90,168,.12); }
+  .entry .ic { font-size: 26px; }
+  .entry h3 { margin: 10px 0 4px; font-size: 16px; }
+  .entry p { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .flow { max-width: 940px; margin: 34px auto 0; }
+  @media (max-width: 760px) { .entry { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page wrap">
+  <div class="hero">
+    <h1 id="name">訪客登記系統</h1>
+    <p>以二維碼完成訪客登記、初步審核、到訪核對、標籤列印及離場記錄。資料儲存於學校本機資料庫，只有獲授權教職員可查閱。</p>
+  </div>
+
+  <div class="entry">
+    <a href="/visitor"><div class="ic">📝</div><h3>訪客登記</h3><p>訪客掃描校門二維碼後開啟，登記即日或下一天到訪</p></a>
+    <a href="/gate"><div class="ic">▣</div><h3>更亭核對</h3><p>更亭員工以手機／iPad 相機掃碼放行、列印標籤、辦理離場</p></a>
+    <a href="/admin"><div class="ic">⚙</div><h3>後台管理</h3><p>訪客審核、員工與權限、停車安排、稽核日誌</p></a>
+  </div>
+
+  <div class="card flow" style="margin-top:26px">
+    <h3>流程</h3>
+    <ol style="line-height:2;font-size:14.5px;padding-left:20px;margin:0">
+      <li>訪客掃描二維碼 → 填寫姓名、電話、日期、受訪教職員及事由 → 提交（即時寫入本機資料庫）</li>
+      <li>校務處／審核員於後台<b>初步核准</b> → 系統產生通行二維碼，訪客憑登記編號與電話查閱</li>
+      <li>到訪當日，更亭員工於<b>更亭核對</b>畫面掃描該二維碼 → 核對資料 → 確認入場 → 列印訪客標籤</li>
+      <li>離校時，更亭員工再掃描標籤上的二維碼 → 系統記錄離場</li>
+      <li>如需泊車，總務組於後台登記車牌並分配車位，指示會顯示於更亭畫面</li>
+    </ol>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+  SV.api('/api/public/info').then((i) => {
+    document.getElementById('name').textContent = i.school_name + ' · ' + i.system_name;
+    document.title = i.system_name;
+  }).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2b4a">
+<title>訪客登記</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  .hero {
+    background: linear-gradient(150deg, #0d2b4a 0%, #0f5aa8 100%);
+    color: #fff; padding: 26px 0 34px;
+  }
+  .hero h1 { color: #fff; font-size: 22px; margin-bottom: 2px; }
+  .hero p { color: #c5dcf2; margin: 0; font-size: 14px; }
+  .hero .badge { background: rgba(255,255,255,.16); color: #fff; }
+  .lift { margin-top: -22px; }
+  .stepbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .stepbar div {
+    font-size: 12.5px; font-weight: 700; color: #6b7d92; background: #eef2f7;
+    padding: 5px 11px; border-radius: 999px;
+  }
+  .day-card {
+    display: flex; flex-direction: column; gap: 2px; flex: 1 1 140px;
+    border: 1.5px solid #ccd7e4; border-radius: 12px; padding: 12px 14px; cursor: pointer;
+    background: #fff; transition: all .15s; position: relative;
+  }
+  .day-card input { position: absolute; opacity: 0; }
+  .day-card .d1 { font-weight: 800; font-size: 16px; }
+  .day-card .d2 { font-size: 12.5px; color: var(--muted); }
+  .day-card:has(input:checked) { border-color: var(--brand-2); background: var(--brand-soft); box-shadow: 0 0 0 3px rgba(19,121,201,.12); }
+  .day-card:has(input:checked) .d1 { color: var(--brand); }
+  .result-wrap { text-align: center; padding: 8px 0; }
+  .big-tick {
+    width: 62px; height: 62px; border-radius: 50%; background: var(--ok-soft); color: var(--ok);
+    display: grid; place-items: center; font-size: 30px; margin: 0 auto 12px;
+  }
+  .refbox {
+    font-size: 26px; font-weight: 800; letter-spacing: .06em; color: var(--brand);
+    background: #f7fafd; border: 1px dashed #b9cfe6; border-radius: 10px; padding: 12px; margin: 12px 0;
+  }
+  .kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; font-size: 14px; text-align: left; }
+  .kv dt { color: var(--muted); font-weight: 600; }
+  .kv dd { margin: 0; }
+  .foot { text-align: center; color: var(--muted); font-size: 12px; padding: 22px 0 30px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="row between" style="margin-bottom:12px">
+      <span class="badge" id="schoolBadge">學校</span>
+      <a href="/login" style="color:#c5dcf2;font-size:13px">員工登入 →</a>
+    </div>
+    <h1 id="hTitle">訪客登記</h1>
+    <p id="hSub">請填寫到訪資料，校方初步核准後會發送通行二維碼</p>
+  </div>
+</header>
+
+<main class="wrap lift" style="padding-bottom:40px">
+
+  <!-- 步驟指示 -->
+  <div class="card tight" style="margin-bottom:14px">
+    <div class="stepbar">
+      <div>① 填寫資料</div><div>② 等待初步核准</div><div>③ 出示二維碼入場</div><div>④ 掃描標籤離場</div>
+    </div>
+  </div>
+
+  <!-- 主表單 -->
+  <section id="formCard" class="card">
+    <div class="card-h"><h2>到訪登記</h2><small id="limitHint" class="hint"></small></div>
+
+    <form id="vf" class="stack" novalidate>
+      <!-- 日期 -->
+      <fieldset>
+        <legend>到訪日期 <span style="color:var(--danger)">*</span></legend>
+        <div class="row" id="dayRow" style="gap:10px"></div>
+        <label class="f" style="margin-top:10px;max-width:220px">
+          <span id="specificLabel" style="display:none">選擇其他日期</span>
+          <input type="date" id="f_visit_date" required>
+        </label>
+      </fieldset>
+
+      <div class="grid c2">
+        <label class="f"><span>訪客姓名 <b class="req">*</b></span><input type="text" id="f_name" placeholder="例如 陳大文" required></label>
+        <label class="f"><span>聯絡電話 <b class="req">*</b></span><input type="tel" id="f_phone" placeholder="8 位手機號碼" required></label>
+        <label class="f"><span>所屬機構／公司</span><input type="text" id="f_org" placeholder="例如 陳氏工程有限公司"></label>
+        <label class="f"><span>訪客類別</span><select id="f_type"></select></label>
+      </div>
+
+      <div class="grid c2">
+        <label class="f"><span>預計到訪時間</span><input type="time" id="f_expect_time" value="09:00"></label>
+        <label class="f"><span>同行人數（含本人）</span><input type="number" id="f_party" min="1" max="20" value="1"></label>
+      </div>
+
+      <label class="f">
+        <span>受訪教職員／部門 <b class="req">*</b></span>
+        <select id="f_host" required></select>
+      </label>
+
+      <label class="f">
+        <span>到訪事由 <b class="req">*</b></span>
+        <textarea id="f_purpose" placeholder="例如：與班主任會面討論學生學習情況" required></textarea>
+      </label>
+
+      <!-- 泊車 -->
+      <fieldset class="card tight" style="background:#f9fbfd">
+        <legend>泊車需要（如需駛入校園請填寫）</legend>
+        <div class="chips" style="margin-bottom:10px">
+          <label class="chip"><input type="radio" name="vehicle" value="0" checked><span>不需要泊車</span></label>
+          <label class="chip"><input type="radio" name="vehicle" value="1"><span>需要泊車安排</span></label>
+        </div>
+        <div id="vehicleBox" class="grid c2" style="display:none">
+          <label class="f" style="margin:0"><span>車牌號碼 <b class="req">*</b></span><input type="text" id="f_plate" placeholder="例如 AB 1234" style="text-transform:uppercase"></label>
+          <label class="f" style="margin:0"><span>車輛類型</span>
+            <select id="f_vehicle_type"><option value="私家車">私家車</option><option value="貨車">貨車</option><option value="電單車">電單車</option><option value="客貨車">客貨車</option></select>
+          </label>
+        </div>
+        <div class="hint" style="margin-top:8px">泊車位置由校方總務組按當日情況安排，結果會於審核後通知。</div>
+      </fieldset>
+
+      <label class="f">
+        <span>備註（選填）</span>
+        <input type="text" id="f_note" placeholder="例如：需輪椅通道、攜帶大型器材">
+      </label>
+
+      <div id="formErr" class="alert danger" style="display:none"></div>
+
+      <button class="btn primary lg block" type="submit" id="submitBtn">提交登記</button>
+      <p class="hint" style="text-align:center;margin:0">
+        送出後，你輸入的資料會直接上傳至學校本機資料庫，只有獲授權教職員可查閱。
+      </p>
+    </form>
+  </section>
+
+  <!-- 成功 -->
+  <section id="doneCard" class="card" style="display:none">
+    <div class="result-wrap">
+      <div class="big-tick">✓</div>
+      <h2>登記已送出</h2>
+      <p class="hint" style="margin-bottom:0">請記下以下登記編號，稍後用以查詢審核結果及出示通行二維碼</p>
+      <div class="refbox mono" id="doneRef">—</div>
+      <div class="alert info" style="text-align:left">
+        <b>下一步：</b>校方完成初步核准後，你可在下方「查詢登記」頁面輸入登記編號及電話，取得通行二維碼。<br>
+        到訪當日請於更亭出示二維碼（可用手機截圖），職員核對後會為你打印訪客標籤。
+      </div>
+      <div class="btn-row" style="justify-content:center;margin-top:14px">
+        <button class="btn primary" id="goLookup">查詢登記／取得二維碼</button>
+        <button class="btn" id="another">再登記另一位訪客</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 查詢 -->
+  <section id="lookupCard" class="card" style="display:none;margin-top:14px">
+    <div class="card-h"><h2>查詢登記／通行二維碼</h2><button class="btn ghost sm" id="closeLookup">收起</button></div>
+    <form id="lf" class="grid c2" style="align-items:end">
+      <label class="f" style="margin:0"><span>登記編號</span><input type="text" id="l_ref" class="mono" placeholder="V20261128-0001" style="text-transform:uppercase"></label>
+      <label class="f" style="margin:0"><span>登記電話（後 4 位或全號）</span><input type="tel" id="l_phone" placeholder="例如 5678"></label>
+      <div class="btn-row"><button class="btn primary" type="submit">查詢</button></div>
+    </form>
+    <div id="lookupResult" style="margin-top:14px"></div>
+  </section>
+
+  <p class="foot" id="footNote">—</p>
+</main>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  const { api, toast, esc, badge, typeText, addDays, weekday } = SV;
+  let info = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  async function boot() {
+    info = await api('/api/public/info');
+    const hosts = await api('/api/public/hosts');
+
+    $('schoolBadge').textContent = info.school_name;
+    $('hTitle').textContent = info.school_name;
+    $('footNote').textContent = `${info.school_name} · ${info.system_name} · 訪客登記頁`;
+
+    // 訪客類別
+    $('f_type').innerHTML = info.visitor_types.map((t) => `<option value="${t.v}">${t.t}</option>`).join('');
+    $('f_type').value = 'parent';
+
+    // 受訪者
+    const groups = {};
+    hosts.forEach((h) => { (groups[h.department || '其他'] = groups[h.department || '其他'] || []).push(h); });
+    $('f_host').innerHTML = '<option value="">— 請選擇 —</option>' + Object.keys(groups)
+      .map((d) => `<optgroup label="${esc(d)}">` + groups[d].map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join('') + '</optgroup>')
+      .join('');
+
+    // 日期：即日 / 下一天
+    const days = [];
+    if (info.allow_same_day) days.push({ d: info.today, label: '今日', sub: weekday(info.today) });
+    if (info.allow_next_day) days.push({ d: info.tomorrow, label: '明日', sub: weekday(info.tomorrow) });
+    $('dayRow').innerHTML = days.map((x, i) => `
+      <label class="day-card">
+        <input type="radio" name="day" value="${x.d}" ${i === 0 ? 'checked' : ''}>
+        <span class="d1">${x.label}</span>
+        <span class="d2">${x.d} ${x.sub}</span>
+      </label>`).join('');
+    $('f_visit_date').value = days.length ? days[0].d : info.today;
+    $('f_visit_date').min = info.today;
+    $('f_visit_date').max = addDays(info.today, info.advance_days);
+    $('limitHint').textContent = `可登記：${info.today} 至 ${addDays(info.today, info.advance_days)}`;
+
+    $('dayRow').addEventListener('change', (e) => {
+      if (e.target.name === 'day') $('f_visit_date').value = e.target.value;
+    });
+    $('f_visit_date').addEventListener('change', () => {
+      document.querySelectorAll('input[name=day]').forEach((r) => { r.checked = r.value === $('f_visit_date').value; });
+    });
+  }
+
+  document.querySelectorAll('input[name=vehicle]').forEach((r) =>
+    r.addEventListener('change', () => {
+      $('vehicleBox').style.display = r.value === '1' && r.checked ? 'grid' : 'none';
+    })
+  );
+
+  const showErr = (msg) => {
+    if (!msg) { $('formErr').style.display = 'none'; return; }
+    $('formErr').textContent = msg;
+    $('formErr').style.display = 'block';
+    $('formErr').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  $('vf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showErr('');
+    const vehicle = document.querySelector('input[name=vehicle]:checked').value === '1';
+    const body = {
+      visit_date: $('f_visit_date').value,
+      name: $('f_name').value.trim(),
+      phone: $('f_phone').value.trim(),
+      org: $('f_org').value.trim(),
+      visitor_type: $('f_type').value,
+      expect_time: $('f_expect_time').value,
+      party_size: Number($('f_party').value || 1),
+      host_id: Number($('f_host').value || 0),
+      purpose: $('f_purpose').value.trim(),
+      vehicle: vehicle ? 1 : 0,
+      plate_no: vehicle ? $('f_plate').value.trim().toUpperCase() : null,
+      vehicle_type: vehicle ? $('f_vehicle_type').value : null,
+      special_note: $('f_note').value.trim() || null,
+    };
+    const errs = [];
+    if (!body.name || body.name.length < 2) errs.push('請輸入訪客姓名');
+    if (!/^[0-9+\-\s()]{6,20}$/.test(body.phone)) errs.push('請輸入有效聯絡電話');
+    if (!body.host_id) errs.push('請選擇受訪教職員');
+    if (!body.purpose) errs.push('請填寫到訪事由');
+    if (vehicle && !body.plate_no) errs.push('需要泊車請填寫車牌號碼');
+    if (errs.length) return showErr(errs.join('；'));
+
+    const btn = $('submitBtn');
+    btn.disabled = true; btn.textContent = '提交中…';
+    try {
+      const r = await api('/api/public/visits', { method: 'POST', body });
+      $('doneRef').textContent = r.ref_no;
+      $('formCard').style.display = 'none';
+      $('doneCard').style.display = 'block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.__lastLookup = { ref: r.ref_no, phone: body.phone };
+    } catch (err) {
+      showErr(err.message);
+      btn.disabled = false; btn.textContent = '提交登記';
+    }
+  });
+
+  function openLookup(prefill) {
+    $('lookupCard').style.display = 'block';
+    if (prefill) {
+      $('l_ref').value = prefill.ref;
+      $('l_phone').value = prefill.phone;
+      doLookup();
+    }
+    $('lookupCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('goLookup').onclick = () => openLookup(window.__lastLookup);
+  $('another').onclick = () => {
+    $('doneCard').style.display = 'none';
+    $('formCard').style.display = 'block';
+    $('vf').reset();
+    location.reload();
+  };
+  $('closeLookup').onclick = () => { $('lookupCard').style.display = 'none'; };
+
+  async function doLookup() {
+    const ref_no = $('l_ref').value.trim().toUpperCase();
+    const phone = $('l_phone').value.trim();
+    if (!ref_no || !phone) return toast('請輸入登記編號及電話', 'err');
+    const box = $('lookupResult');
+    box.innerHTML = '<div class="empty">查詢中…</div>';
+    try {
+      const v = await api('/api/public/visits/lookup', { method: 'POST', body: { ref_no, phone } });
+      renderLookup(v);
+    } catch (e) {
+      box.innerHTML = `<div class="alert danger">${esc(e.message)}</div>`;
+    }
+  }
+  $('lf').addEventListener('submit', (e) => { e.preventDefault(); doLookup(); });
+
+  async function renderLookup(v) {
+    const box = $('lookupResult');
+    let qrHtml = '';
+    if (v.qr_payload) {
+      const r = await fetch('/api/public/qr?d=' + encodeURIComponent(v.qr_payload));
+      const j = await r.json();
+      qrHtml = `
+        <div class="qr-box" style="margin-top:14px">
+          <img src="${j.dataUrl}" alt="通行二維碼">
+          <div class="mono" style="font-weight:700;color:var(--brand)">${esc(v.ref_no)}</div>
+          <div class="hint" style="text-align:center">請於到訪當日在更亭向職員出示此二維碼<br>有效至 ${esc(v.qr_expires_at || '')}</div>
+          <button class="btn sm" onclick="window.print()">儲存／列印此二維碼</button>
+        </div>`;
+    }
+    const noteMap = {
+      pending: ['info', '登記已提交，等待校方初步審核。一般於辦公時間內處理。'],
+      approved: ['ok', '已初步核准！請於到訪當日到更亭出示下方二維碼。'],
+      rejected: ['danger', '很抱歉，此登記未獲接納。' + (v.reject_reason ? '原因：' + v.reject_reason : '如有疑問請致電校務處。')],
+      checked_in: ['ok', '你已入場。離開校園前請讓更亭職員掃描你的訪客標籤辦理離場。'],
+      checked_out: ['info', '已完成離場，感謝到訪。'],
+      cancelled: ['warn', '此登記已被取消。'],
+      expired: ['warn', '此登記已過期，如需到訪請重新登記。'],
+    };
+    const [tone, msg] = noteMap[v.status] || ['info', ''];
+    box.innerHTML = `
+      <div class="alert ${tone}"><b>${esc(v.status_text)}</b> — ${esc(msg)}</div>
+      <dl class="kv" style="margin-top:14px">
+        <dt>登記編號</dt><dd class="mono">${esc(v.ref_no)}</dd>
+        <dt>訪客</dt><dd>${esc(v.name)}</dd>
+        <dt>到訪日期</dt><dd>${esc(v.visit_date)} ${esc(v.expect_time || '')}</dd>
+        <dt>受訪者</dt><dd>${esc(v.host || '—')}</dd>
+        <dt>事由</dt><dd>${esc(v.purpose)}</dd>
+        ${v.parking_status !== 'none' ? `<dt>泊車</dt><dd>${
+          v.parking_status === 'arranged' ? `已安排 ${esc(v.parking_slot || '')} ${esc(v.parking_note || '')}`
+          : v.parking_status === 'rejected' ? '未能安排泊車' : '待總務組安排'}</dd>` : ''}
+        ${v.checked_in_at ? `<dt>入場時間</dt><dd>${esc(v.checked_in_at)}</dd>` : ''}
+        ${v.checked_out_at ? `<dt>離場時間</dt><dd>${esc(v.checked_out_at)}</dd>` : ''}
+      </dl>
+      ${qrHtml}`;
+  }
+
+  boot().catch((e) => toast(e.message, 'err'));
+})();
+</script>
+</body>
+</html>

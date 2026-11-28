@@ -1,0 +1,13 @@
+node_modules
+data
+.env
+key.pem
+cert.pem
+shots
+*.log
+.git
+.workbuddy-ai
+test
+*.db
+*.db-wal
+*.db-shm

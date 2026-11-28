@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2b4a">
+<title>員工登入 · 訪客登記系統</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="login-shell">
+  <div class="login-card card">
+    <div class="row" style="gap:10px;margin-bottom:16px">
+      <div class="brand" style="color:var(--text)">
+        <div class="logo" style="background:linear-gradient(140deg,#2b8fe0,#0f5aa8)">▣</div>
+        <div>
+          <div style="font-size:16px" id="sysName">訪客登記系統</div>
+          <small style="color:var(--muted)" id="schoolName">—</small>
+        </div>
+      </div>
+    </div>
+
+    <h2 style="font-size:17px">員工登入</h2>
+    <p class="hint" style="margin-bottom:14px">請使用校內員工帳戶登入。所有操作均會記錄於稽核日誌。</p>
+
+    <form id="lf" class="stack">
+      <label class="f"><span>登入帳號</span><input type="text" id="u" autocomplete="username" required autofocus></label>
+      <label class="f"><span>密碼</span><input type="password" id="p" autocomplete="current-password" required></label>
+      <div id="err" class="alert danger" style="display:none"></div>
+      <button class="btn primary lg block" type="submit" id="btn">登入</button>
+    </form>
+
+    <div class="alert info" style="margin-top:16px;font-size:13px">
+      <b>示範帳戶</b><br>
+      管理員 <span class="mono">admin / Admin@123</span><br>
+      審核員 <span class="mono">approver1 / Staff@123</span> ·
+      更亭 <span class="mono">gate1 / Staff@123</span><br>
+      停車 <span class="mono">parking1 / Staff@123</span> ·
+      教職員 <span class="mono">teacher1 / Staff@123</span>
+    </div>
+
+    <p style="text-align:center;margin:14px 0 0"><a href="/visitor" style="font-size:13px">← 訪客登記頁</a></p>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  const { api, Auth, esc } = SV;
+  api('/api/public/info').then((i) => {
+    document.getElementById('sysName').textContent = i.system_name;
+    document.getElementById('schoolName').textContent = i.school_name;
+    document.title = '員工登入 · ' + i.school_name;
+  }).catch(() => {});
+
+  document.getElementById('lf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btn');
+    const err = document.getElementById('err');
+    err.style.display = 'none';
+    btn.disabled = true; btn.textContent = '登入中…';
+    try {
+      const r = await api('/api/auth/login', {
+        method: 'POST',
+        body: { username: document.getElementById('u').value.trim(), password: document.getElementById('p').value },
+      });
+      Auth.set(r.token);
+      Auth.setStaff(r.staff);
+      location.href = r.must_change_pw ? '/admin#password' : (r.staff.permissions.includes('gate.scan') && r.staff.permissions.length <= 5 ? '/gate' : '/admin');
+    } catch (e2) {
+      err.textContent = e2.message;
+      err.style.display = 'block';
+      btn.disabled = false; btn.textContent = '登入';
+    }
+  });
+})();
+</script>
+</body>
+</html>
