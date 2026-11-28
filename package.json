@@ -10,6 +10,7 @@
     "cert": "node scripts/make-cert.js",
     "serve": "node server/index.js",
     "preflight": "node scripts/preflight.js",
+    "push-github": "node scripts/push-github.js",
     "test": "node test/run.js",
     "shots": "node test/shots.js",
     "gate-flow": "node test/gate-flow.js",
