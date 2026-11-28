@@ -15,10 +15,16 @@ cert.pem
 # 執行產物
 shots/
 *.log
+logs/
+backups/
 
 # 本機工具資料
 .workbuddy-ai/
 bin/
+
+# 校內部署：Cloudflare 隧道（含隧道 ID，屬該校專屬設定）
+cloudflared.exe
+.tunnel.json
 
 # 系統檔
 .DS_Store

@@ -105,6 +105,19 @@ const setSetting = (k, v) => {
   db.prepare(`INSERT INTO system_settings (key,value) VALUES (?,?)
               ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(k, String(v));
 };
+/* 對外固定網址（Cloudflare Tunnel / 反向代理）
+ *   本機用 http://localhost:8000 開啟後台時，若沒有此設定，
+ *   產生的二維碼會指向 localhost — 訪客掃了必然失敗。
+ *   設定順序：環境變數 PUBLIC_BASE_URL > 資料庫 system_settings.public_base_url > 自動偵測
+ */
+function publicBase(req) {
+  const fromEnv = String(process.env.PUBLIC_BASE_URL || '').trim();
+  if (fromEnv) return fromEnv.replace(/\/+$/, '');
+  const fromDb = String(setting('public_base_url') || '').trim();
+  if (fromDb) return fromDb.replace(/\/+$/, '');
+  return `${req.protocol}://${req.get('host')}`;
+}
+
 const now = () => new Date().toLocaleString('sv-SE').replace('T', ' '); // YYYY-MM-DD HH:MM:SS
 const today = () => new Date().toLocaleDateString('sv-SE');
 const addDays = (dateStr, n) => {
@@ -120,7 +133,7 @@ function audit(req, action, target, detail) {
     action,
     target || null,
     detail ? JSON.stringify(detail).slice(0, 2000) : null,
-    req.ip
+    CLIENT_IP(req)
   );
 }
 
@@ -191,11 +204,12 @@ app.get('/api/public/hosts', (req, res) => {
 
 // 生成 / 取得訪客掃描用的登記二維碼（指向此伺服器的登記頁）
 app.get('/api/public/signin-qr', async (req, res) => {
-  const base = req.query.base || `${req.protocol}://${req.get('host')}`;
+  // 優先用對外固定網址，避免在 localhost 下開啟後台時產生無法掃描的二維碼
+  const base = String(req.query.base || '').trim().replace(/\/+$/, '') || publicBase(req);
   const url = `${base}/visitor`;
   try {
     const dataUrl = await QRCode.toDataURL(url, { width: 600, margin: 1, errorCorrectionLevel: 'M' });
-    res.json({ url, dataUrl, school: setting('school_name') });
+    res.json({ url, dataUrl, school: setting('school_name'), fixed: Boolean(process.env.PUBLIC_BASE_URL || setting('public_base_url')) });
   } catch (e) {
     res.status(500).json({ error: '二維碼生成失敗' });
   }
@@ -915,18 +929,28 @@ app.get('/api/admin/audit', auth(), requirePerm('admin.audit'), (req, res) => {
 });
 
 app.get('/api/admin/settings', auth(), requirePerm('admin.settings'), (req, res) => {
-  const safeKeys = ['school_name', 'school_name_en', 'system_name', 'site_code', 'allow_same_day', 'allow_next_day', 'advance_days', 'qr_ttl_hours'];
+  const safeKeys = ['school_name', 'school_name_en', 'system_name', 'site_code', 'allow_same_day', 'allow_next_day', 'advance_days', 'qr_ttl_hours', 'public_base_url'];
   const out = {};
   for (const k of safeKeys) out[k] = setting(k);
   out.db_path = DB_PATH;
+  out.public_base_url_effective = publicBase(req);
+  out.public_base_url_from_env = String(process.env.PUBLIC_BASE_URL || '').trim();
   res.json(out);
 });
 
 app.put('/api/admin/settings', auth(), requirePerm('admin.settings'), (req, res) => {
-  const allowed = ['school_name', 'school_name_en', 'system_name', 'site_code', 'allow_same_day', 'allow_next_day', 'advance_days', 'qr_ttl_hours'];
+  const allowed = ['school_name', 'school_name_en', 'system_name', 'site_code', 'allow_same_day', 'allow_next_day', 'advance_days', 'qr_ttl_hours', 'public_base_url'];
   for (const [k, v] of Object.entries(req.body || {})) {
     if (!allowed.includes(k)) continue;
-    setSetting(k, typeof v === 'boolean' ? (v ? '1' : '0') : v);
+    let val = typeof v === 'boolean' ? (v ? '1' : '0') : v;
+    // 對外網址統一格式：去掉結尾斜線，並要求 http(s):// 開頭
+    if (k === 'public_base_url') {
+      val = String(val || '').trim().replace(/\/+$/, '');
+      if (val && !/^https?:\/\/[^\s/]+$/i.test(val)) {
+        return res.status(400).json({ error: '對外網址格式不正確，應形如 https://visitor.example.org' });
+      }
+    }
+    setSetting(k, val);
   }
   audit(req, 'settings.update', 'settings', req.body);
   res.json({ ok: true });

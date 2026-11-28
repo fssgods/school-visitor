@@ -7,6 +7,12 @@
   "scripts": {
     "start": "node scripts/start.js",
     "start:https": "node scripts/start-https.js",
+    "start:all": "node scripts/start-all.js",
+    "tunnel": "node scripts/tunnel.js",
+    "tunnel:setup": "node scripts/tunnel.js setup",
+    "tunnel:quick": "node scripts/tunnel.js quick",
+    "tunnel:status": "node scripts/tunnel.js status",
+    "autostart": "node scripts/install-autostart.js",
     "cert": "node scripts/make-cert.js",
     "serve": "node server/index.js",
     "preflight": "node scripts/preflight.js",

@@ -22,7 +22,10 @@ if (!fs.existsSync(src)) {
   process.exit(1);
 }
 
-const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+// 用本地時間命名，學校人員看檔名就能對應日期
+const pad2 = (n) => String(n).padStart(2, '0');
+const d0 = new Date();
+const stamp = `${d0.getFullYear()}-${pad2(d0.getMonth() + 1)}-${pad2(d0.getDate())}_${pad2(d0.getHours())}${pad2(d0.getMinutes())}${pad2(d0.getSeconds())}`;
 let dest;
 if (process.argv[2]) {
   dest = path.resolve(process.argv[2]);

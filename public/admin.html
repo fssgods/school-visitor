@@ -674,9 +674,12 @@
 
   /* ---------------- 系統二維碼 ---------------- */
   routes.qr = async () => {
-    const base = location.origin;
-    const q = await api('/api/public/signin-qr?base=' + encodeURIComponent(base));
+    // 不再傳 base：交由後端決定（優先使用對外固定網址），
+    // 否則在校內 localhost 開啟後台時會產生指向 localhost 的無效二維碼。
+    const q = await api('/api/public/signin-qr');
     const info = await api('/api/public/info');
+    const s = await api('/api/admin/settings').catch(() => ({}));
+    const fixed = q.fixed;
     $('app').innerHTML = `
       ${pageH('系統二維碼', '印製後張貼於校門、接待處或通告，訪客掃描即可進入登記頁')}
       <div class="grid c2">
@@ -697,10 +700,17 @@
             <li>系統只允許登記<b>今日</b>或<b>下一天</b>的到訪（可在系統設定調整）。</li>
             <li>提交後資料即時寫入學校本機資料庫，訪客不會看到其他紀錄。</li>
           </ol>
-          <div class="alert info" style="font-size:13.5px">
-            <b>注意：</b>此二維碼內含本機網址 <span class="mono">${esc(base)}</span>。
-            若學校以內網 IP 或特定網域提供服務，請先在此網址下開啟本頁再列印，以確保二維碼指向正確位置。
-          </div>
+          ${fixed
+            ? `<div class="alert ok" style="font-size:13.5px">
+                 <b>已設定對外固定網址。</b>此二維碼指向 <span class="mono">${esc(q.url)}</span>，
+                 校外訪客掃描亦能連上。
+               </div>`
+            : `<div class="alert warn" style="font-size:13.5px">
+                 <b>尚未設定對外固定網址。</b>目前二維碼指向 <span class="mono">${esc(q.url)}</span>，
+                 這只在學校內部有效，校外訪客掃描會失敗。
+                 <br>請到「系統設定 → 對外網址」填入 Cloudflare Tunnel 的固定網址（例如
+                 <span class="mono">https://visitor.你的學校域名</span>），再回來重新產生。
+               </div>`}
           <button class="btn" id="regen">重新產生</button>
         </div>
       </div>`;
@@ -721,8 +731,7 @@
           <label class="f"><span>校舍代碼</span><input type="text" id="st_code" value="${esc(s.site_code || '')}"></label>
         </div>
         <div class="card stack">
-          <h3>登記規則</h3>
-          <div class="row between" style="padding:8px 0">
+          <h3>登記規則</h3>          <div class="row between" style="padding:8px 0">
             <div><b style="font-size:14px">允許登記即日到訪</b><div class="hint">關閉後訪客只可預約下一天</div></div>
             <label class="switch"><input type="checkbox" id="st_same" ${s.allow_same_day === '1' ? 'checked' : ''}><i></i></label>
           </div>
@@ -738,6 +747,31 @@
             所有資料存放於學校本機，請定期備份此檔案（連同 -wal / -shm）。
           </div>
         </div>
+      </div>
+
+      <div class="card stack" style="margin-top:14px">
+        <h3>對外網址（訪客掃碼用）</h3>
+        <p class="hint" style="margin:0">
+          校外訪客掃描校門二維碼時，手機要能連到這台電腦。若系統透過
+          Cloudflare Tunnel 對外提供服務，請把固定網址填在下面，
+          這樣在<b>任何地方</b>開啟後台列印二維碼，內容都正確。
+        </p>
+        <label class="f">
+          <span>固定網址</span>
+          <input type="text" id="st_base" placeholder="https://visitor.你的學校域名" value="${esc(s.public_base_url || '')}">
+          <div class="hint">留空則自動使用目前瀏覽器網址（僅校內有效）</div>
+        </label>
+        <div class="alert ${s.public_base_url_effective && !/localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\./.test(s.public_base_url_effective) ? 'ok' : 'warn'}" style="font-size:13px">
+          目前生效的對外網址：<span class="mono" style="word-break:break-all">${esc(s.public_base_url_effective || '—')}</span>
+          ${s.public_base_url_from_env
+            ? `<div style="margin-top:6px"><b>注意：</b>此值由環境變數 <span class="mono">PUBLIC_BASE_URL</span> 指定，優先於此處設定。要改動請修改 <span class="mono">.env</span> 並重啟。</div>`
+            : ''}
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="stBaseSave">儲存對外網址</button>
+          <button class="btn" id="stBaseTest">測試連通</button>
+        </div>
+        <div id="stBaseResult" class="hint"></div>
       </div>`;
     $('stSave').onclick = async () => {
       await api('/api/admin/settings', {
@@ -750,6 +784,32 @@
         },
       });
       toast('設定已儲存', 'ok');
+    };
+
+    $('stBaseSave').onclick = async () => {
+      const v = $('st_base').value.trim();
+      try {
+        await api('/api/admin/settings', { method: 'PUT', body: { public_base_url: v } });
+        toast('對外網址已儲存', 'ok');
+        refresh();
+      } catch (e) {
+        toast(e.message || '儲存失敗', 'err');
+      }
+    };
+
+    $('stBaseTest').onclick = async () => {
+      const base = ($('st_base').value.trim() || s.public_base_url_effective || '').replace(/\/+$/, '');
+      const out = $('stBaseResult');
+      if (!base) { out.textContent = '請先填寫網址'; return; }
+      out.textContent = '測試中…';
+      try {
+        const r = await fetch(base + '/api/public/info', { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        out.innerHTML = `<span style="color:var(--ok,#15803d)">✓ 連通成功：${esc(j.school_name || '(未命名)')}，對外網址可用。</span>`;
+      } catch (e) {
+        out.innerHTML = `<span style="color:var(--danger,#b91c1c)">✗ 連不上（${esc(String(e.message || e))}）。請確認隧道已在執行、網址正確、DNS 已生效。</span>`;
+      }
     };
   };
 

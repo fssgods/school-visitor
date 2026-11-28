@@ -7,14 +7,20 @@
 
 ---
 
-## 兩種部署方式
+## 三種部署方式
 
-| 方式 | 適用 | 網址 | 資料庫 | 說明 |
-|---|---|---|---|---|
-| **A. 學校本機** | 校內使用 | 區域網路 IP / localhost | 校內本機 | 見第二節；手機掃碼需 HTTPS（第五節） |
-| **B. 雲端公開** | 街外訪客 | 固定的 `https://xxx.onrender.com` | 雲端持久磁碟 | 見 **[DEPLOY.md](DEPLOY.md)** |
+| 方式 | 適用 | 網址 | 資料庫 | 費用 | 說明 |
+|---|---|---|---|---|---|
+| **A. 校內本機 + Cloudflare Tunnel** ★推薦 | 校內外都能用 | 固定 `https://visitor.你的域名` | **學校電腦** | **$0** | 見 **[DEPLOY-ONSITE.md](DEPLOY-ONSITE.md)** |
+| **B. 純校內本機** | 只在校內使用 | 區域網路 IP / localhost | 校內本機 | $0 | 見第二節；手機掃碼需 HTTPS（第五節） |
+| **C. 雲端公開（Render）** | 街外訪客、願付費 | 固定 `https://xxx.onrender.com` | 雲端持久磁碟 | 免費版需綁卡且無持久磁碟 | 見 **[DEPLOY.md](DEPLOY.md)** |
 
-> 免費臨時隧道（trycloudflare.com）**不適合**正式使用：網址每次啟動都不同，電腦關機即斷線。
+> **為什麼推薦 A？**
+> 街外訪客掃碼能連上，但資料庫檔案仍留在學校電腦，不經第三方儲存；
+> 不需要信用卡，不需要 IT 開防火牆 port（隧道由校內主動連出）。
+>
+> 免費臨時隧道（`trycloudflare.com` quick tunnel）**不適合**正式使用：網址每次啟動都不同，張貼的二維碼會全部失效。
+> 正式運作請用 named tunnel（`npm run tunnel:setup`）。
 
 ---
 
@@ -51,31 +57,42 @@
 
 ### 2. 啟動
 
+**校內 + 校外都可用（推薦）** — 詳見 [DEPLOY-ONSITE.md](DEPLOY-ONSITE.md)
+
+```bash
+npm install          # 首次安裝依賴（約 1-2 分鐘）
+npm run tunnel:setup # 一次性設定 Cloudflare 固定網址
+npm run start:all    # 正式啟動：HTTPS + 隧道 + 每日自動備份
+```
+
+**只在校內使用**
+
 ```bash
 cd 專案目錄
 npm install        # 首次安裝依賴（約 1-2 分鐘）
-npm start          # 啟動（自動產生 .env 與 JWT 密鑰）
+npm run start:https  # 啟動 HTTPS（手機/iPad 掃碼必需）
 ```
 
 啟動後終端機會顯示：
 
 ```
-  訪客登記（公開）  http://localhost:8000/visitor
-  更亭核對          http://localhost:8000/gate
-  後台管理          http://localhost:8000/admin
-  區域網路：http://192.168.1.100:8000
+  訪客登記（公開）  https://localhost:8000/visitor
+  更亭核對          https://localhost:8000/gate
+  後台管理          https://localhost:8000/admin
+  區域網路：https://192.168.1.100:8000
 ```
 
 ### 3. 首次設定（重要）
 
 | 步驟 | 動作 |
 |---|---|
-| 1 | 以管理員登入 `http://localhost:8000/login`，帳號 `admin` / 密碼 `Admin@123` |
-| 2 | 到「帳戶」更改管理員密碼 |
-| 3 | 到「員工管理」建立真正的員工帳戶，指派正確角色 |
+| 1 | 以管理員登入 `/login`，帳號 `admin` / 密碼 `Admin@123` |
+| 2 | 到「我的帳戶」更改管理員密碼 |
+| 3 | 到「員工管理」停用 4 個示範帳戶（`staff01`／`staff02`／`staff03`／`teacher01`，密碼均為 `Staff@123`），並建立真正的員工帳戶 |
 | 4 | 到「角色權限」按需要微調各角色的功能權限 |
 | 5 | 到「系統設定」填寫學校名稱、可登記日數、二維碼有效期 |
-| 6 | 到「系統二維碼」列印告示，張貼於校門、更亭、接待處 |
+| 6 | **（對外開放時必做）** 系統設定 → 對外網址 → 填入 Cloudflare 固定網址，並按「測試連通」 |
+| 7 | 到「系統二維碼」列印告示，張貼於校門、更亭、接待處。**列印前確認顯示綠色「已設定對外固定網址」** |
 
 > **示範帳戶**（部署後請停用或改密）：
 > `approver1` 審核員、`gate1` 更亭、`parking1` 停車、`teacher1` 教職員，密碼均為 `Staff@123`
