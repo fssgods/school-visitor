@@ -5,6 +5,22 @@
 
 ---
 
+## 🎉 步驟 1 與 2 已完成
+
+倉庫已建好並上傳完畢，你可以直接跳到 **[步驟 3：部署到 Render](#步驟-3部署到-render取得公開網址)**。
+
+| 項目 | 狀態 |
+|---|---|
+| GitHub 倉庫 | ✅ **https://github.com/fssgods/school-visitor**（Private 🔒） |
+| 已上傳檔案 | ✅ 31 個 |
+| 敏感檔案檢查 | ✅ 確認遠端無 `.env`、`key.pem`、`cert.pem`、`data/`、`*.db` |
+| 本地與遠端同步 | ✅ `main...origin/main` 無差異 |
+| 之後更新 | 直接 `git push` 即可（上游追蹤已設定） |
+
+> 剩下的只有：部署到 Render 取得公開網址 → 上線後 4 件事。
+
+---
+
 ## 開始前：你已經有的東西
 
 本地倉庫已經準備好了，不需要再做任何 git 初始化：
@@ -12,10 +28,10 @@
 | 項目 | 狀態 |
 |---|---|
 | Git 倉庫 | ✅ 已建立（分支 `main`） |
-| 提交紀錄 | ✅ 2 個 commit |
-| 檔案 | ✅ 29 個，共 559 KB |
+| 提交紀錄 | ✅ 3 個 commit |
+| 檔案 | ✅ 31 個 |
 | 敏感檔案排除 | ✅ 已確認 `.env`、`key.pem`、`data/*.db` 都不會被上傳 |
-| 你的 git 身分 | `kinsonkong2025` / `kinsonkong@gmail.com` |
+| 你的 git 身分 | `fssgods` / `fssgods@users.noreply.github.com` |
 | Git 憑證管理員 | ✅ 已安裝（推送時會自動彈出登入視窗） |
 
 專案位置：
@@ -26,7 +42,10 @@ C:\Users\fms-kks\WorkBuddy AI\2026-11-28-13-45-57
 
 ---
 
-## 步驟 1：在 GitHub 建立空倉庫
+## 步驟 1：在 GitHub 建立空倉庫 ✅ 已完成
+
+> 倉庫已建立：`fssgods/school-visitor`（Private）
+
 
 ### 1-1 開啟建立頁面
 
@@ -36,7 +55,7 @@ C:\Users\fms-kks\WorkBuddy AI\2026-11-28-13-45-57
 https://github.com/new
 ```
 
-如果未登入，會先要求登入（帳號 `kinsonkong2025`）。
+如果未登入，會先要求登入（帳號 `fssgods`）。
 
 ### 1-2 填寫倉庫資料
 
@@ -59,19 +78,36 @@ https://github.com/new
 **你要記下的網址格式：**
 
 ```
-https://github.com/kinsonkong2025/school-visitor.git
+https://github.com/fssgods/school-visitor.git
 ```
 
 ---
 
-## 步驟 2：連接並推送
+## 步驟 2：連接並推送 ✅ 已完成
 
-### 方式 A：告訴我網址，我幫你推（最省事）
+> 已推送成功：`* [new branch] main -> main`（31 個檔案）
+
+### 之後如何更新（已設好上游，直接推送即可）
+
+```bash
+cd "C:/Users/fms-kks/WorkBuddy AI/2026-11-28-13-45-57"
+git add -A
+git commit -m "說明這次改了什麼"
+git push
+```
+
+> 若提示需要登入，第一次輸入帳號 `fssgods`、密碼欄貼上存取權杖（Personal Access Token），
+> Git Credential Manager 會記住。
+
+<details>
+<summary>（參考）從零開始的推送流程</summary>
+
+### 方式 A：告訴我網址，我幫你推
 
 在對話中回覆你的倉庫網址，例如：
 
 ```
-https://github.com/kinsonkong2025/school-visitor.git
+https://github.com/fssgods/school-visitor.git
 ```
 
 我會執行連接與推送。**過程中瀏覽器會跳出 GitHub 登入視窗**，你只要在視窗中點「Sign in with your browser」並授權即可（Git Credential Manager 會處理，不需要手動建權杖）。
@@ -83,13 +119,13 @@ https://github.com/kinsonkong2025/school-visitor.git
 ```bash
 cd "C:/Users/fms-kks/WorkBuddy AI/2026-11-28-13-45-57"
 
-git remote add origin https://github.com/kinsonkong2025/school-visitor.git
+git remote add origin https://github.com/fssgods/school-visitor.git
 git push -u origin main
 ```
 
 > `git remote add` 若顯示 `remote origin already exists`，改用：
 > ```bash
-> git remote set-url origin https://github.com/kinsonkong2025/school-visitor.git
+> git remote set-url origin https://github.com/fssgods/school-visitor.git
 > ```
 
 ### 推送時會發生什麼
@@ -102,7 +138,7 @@ git push -u origin main
 ```
 Enumerating objects: 38, done.
 Writing objects: 100% (38/38), 559 KB, done.
-To https://github.com/kinsonkong2025/school-visitor.git
+To https://github.com/fssgods/school-visitor.git
  * [new branch]      main -> main
 branch 'main' set up to track 'origin/main'.
 ```
@@ -111,7 +147,7 @@ branch 'main' set up to track 'origin/main'.
 
 ### 驗證
 
-重新整理你的 GitHub 倉庫頁面，應該看到 29 個檔案，包含：
+重新整理你的 GitHub 倉庫頁面，應該看到這些檔案：
 
 ```
 ✓ README.md          ✓ DEPLOY.md         ✓ render.yaml
@@ -121,9 +157,12 @@ branch 'main' set up to track 'origin/main'.
 
 **確認沒有** `.env`、`key.pem`、`cert.pem`、`data/` 這些檔案。若看到了，**立刻告訴我**（表示 `.gitignore` 失效）。
 
+</details>
+
 ---
 
 ## 步驟 3：部署到 Render（取得公開網址）
+
 
 ### 3-1 註冊 Render
 
@@ -260,7 +299,7 @@ git push
 ### ❌ `remote origin already exists`
 
 ```bash
-git remote set-url origin https://github.com/kinsonkong2025/school-visitor.git
+git remote set-url origin https://github.com/fssgods/school-visitor.git
 ```
 
 ### ❌ `failed to push some refs` / `rejected`

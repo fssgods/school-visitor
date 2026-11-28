@@ -34,7 +34,7 @@ if (!url) {
   console.log('  用法：node scripts/push-github.js <倉庫網址>');
   console.log('');
   console.log('  範例：');
-  console.log('    node scripts/push-github.js https://github.com/kinsonkong2025/school-visitor.git');
+  console.log('    node scripts/push-github.js https://github.com/fssgods/school-visitor.git');
   console.log('');
   console.log('  倉庫網址在 https://github.com/new 建立後取得。\n');
   process.exit(1);
